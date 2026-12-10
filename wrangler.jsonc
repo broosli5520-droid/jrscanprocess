@@ -1,11 +1,30 @@
 {
-  // JR Scan Process — single Cloudflare Worker serving the SPA, the API and media.
   "name": "jrscanprocess",
   "main": "worker/index.ts",
   "compatibility_date": "2025-09-01",
-  "compatibility_flags": ["nodejs_compat"],
-  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true },
-  "d1_databases": [{ "binding": "DB", "database_name": "jr_db", "database_id": "REPLACE_WITH_D1_DATABASE_ID", "migrations_dir": "migrations" }],
-  "triggers": { "crons": ["30 21 * * *"] },  // nightly housekeeping, 02:30 Pakistan time
-  "vars": { "SITE_URL": "", "COOKIE_SECURE": "true" }
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "jr_db",
+      "database_id": "d6236e61-6cbb-44c9-8a66-23d1f4896ff8",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "30 21 * * *"
+    ]
+  },
+  "vars": {
+    "SITE_URL": "",
+    "COOKIE_SECURE": "true"
+  }
 }

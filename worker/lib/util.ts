@@ -3,7 +3,7 @@ import type { Field } from '../../shared/entities';
 import { slugify } from '../../shared/entities';
 
 export interface Env {
-  DB: D1Database; FILES: R2Bucket; ASSETS: Fetcher;
+  DB: D1Database; FILES?: R2Bucket; KV?: KVNamespace; ASSETS: Fetcher;
   SITE_URL: string; MAX_UPLOAD_MB: string; COOKIE_SECURE: string;
   SETUP_TOKEN?: string; SIGNING_SECRET?: string; TURNSTILE_SECRET?: string;
 }
@@ -74,4 +74,20 @@ export async function turnstile(c: Ctx, token: unknown) {
 export async function getSettings(db: D1Database) {
   const { results } = await db.prepare('SELECT key, value FROM settings').all<{ key: string; value: string }>();
   const o: Record<string, any> = {}; for (const r of results) o[r.key] = J(r.value, null); return o;
+}
+
+/* Secret used to sign private download links. Uses the SIGNING_SECRET secret when set; otherwise a random
+   value is created once and kept in its own table (never returned by any API or included in backups). */
+let cachedSigning: string | null = null;
+export async function signingSecret(env: Env): Promise<string> {
+  if (env.SIGNING_SECRET) return env.SIGNING_SECRET;
+  if (cachedSigning) return cachedSigning;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS app_secrets (key TEXT PRIMARY KEY, value TEXT NOT NULL)').run();
+  let r = await env.DB.prepare("SELECT value FROM app_secrets WHERE key='signing'").first<{ value: string }>();
+  if (!r) {
+    const b = new Uint8Array(32); crypto.getRandomValues(b); const v = [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+    await env.DB.prepare("INSERT OR IGNORE INTO app_secrets (key, value) VALUES ('signing', ?)").bind(v).run();
+    r = await env.DB.prepare("SELECT value FROM app_secrets WHERE key='signing'").first<{ value: string }>();
+  }
+  cachedSigning = r!.value; return cachedSigning;
 }

@@ -1,4 +1,5 @@
 import type { Env } from './util';
+import { blobDelete } from './blob';
 
 /* Automation: daily housekeeping. Cloudflare Pages has no cron, so it runs by itself at most once a day,
    in the background, the first time someone opens the dashboard that day.
@@ -8,7 +9,7 @@ import type { Env } from './util';
 export async function housekeeping(env: Env) {
   const db = env.DB;
   const stale = (await db.prepare("SELECT id, r2_key FROM order_files WHERE order_id IS NULL AND created_at < datetime('now','-1 day') LIMIT 200").all<any>()).results;
-  for (const f of stale) { await env.FILES.delete(f.r2_key); await db.prepare('DELETE FROM order_files WHERE id=?').bind(f.id).run(); }
+  for (const f of stale) { await blobDelete(env, f.r2_key); await db.prepare('DELETE FROM order_files WHERE id=?').bind(f.id).run(); }
   await db.prepare("DELETE FROM sessions WHERE expires_at < datetime('now')").run();
   await db.prepare('DELETE FROM rate_limits WHERE expires_at < ?').bind(Math.floor(Date.now() / 1000)).run();
   const ready = (await db.prepare("SELECT id FROM orders WHERE status='Ready' AND updated_at < datetime('now','-14 day')").all<any>()).results;

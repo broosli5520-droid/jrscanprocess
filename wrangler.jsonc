@@ -1,11 +1,12 @@
 {
-  // JR Scan Process — Cloudflare PAGES project.
+  // JR Scan Process — Cloudflare PAGES project "jrscanprocess".
   // The build puts the site in ./dist and the API (worker/) in ./dist/_worker.js (Pages "advanced mode").
-  "name": "jr-scan-process",
+  // File storage: Workers KV (free). If R2 is enabled later, add an r2_buckets entry with binding "FILES" and it is used instead.
+  "name": "jrscanprocess",
   "pages_build_output_dir": "./dist",
   "compatibility_date": "2025-09-01",
   "compatibility_flags": ["nodejs_compat"],
-  "d1_databases": [{ "binding": "DB", "database_name": "jr_db", "database_id": "REPLACE_WITH_D1_DATABASE_ID", "migrations_dir": "migrations" }],
-  "r2_buckets": [{ "binding": "FILES", "bucket_name": "jr-files" }],
-  "vars": { "SITE_URL": "https://jr-scan-process.pages.dev", "MAX_UPLOAD_MB": "50", "COOKIE_SECURE": "true" }
+  "d1_databases": [{ "binding": "DB", "database_name": "jr_db", "database_id": "d6236e61-6cbb-44c9-8a66-23d1f4896ff8", "migrations_dir": "migrations" }],
+  "kv_namespaces": [{ "binding": "KV", "id": "10b19c0ca84042ff888d423cf387950f" }],
+  "vars": { "SITE_URL": "https://jrscanprocess.pages.dev", "MAX_UPLOAD_MB": "25", "COOKIE_SECURE": "true" }
 }

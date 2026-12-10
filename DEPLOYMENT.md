@@ -24,9 +24,9 @@ npx wrangler pages project create jr-scan-process --production-branch main
 npm run deploy
 
 # 5. Secrets (never put these in code), then deploy once more so they apply
-npx wrangler pages secret put SETUP_TOKEN --project-name jr-scan-process       # long random string, used once to create the owner
-npx wrangler pages secret put SIGNING_SECRET --project-name jr-scan-process    # 32+ random characters, signs private download links
-npx wrangler pages secret put TURNSTILE_SECRET --project-name jr-scan-process  # optional (Cloudflare Turnstile)
+npx wrangler pages secret put SETUP_TOKEN --project-name jrscanprocess       # long random string, used once to create the owner
+npx wrangler pages secret put SIGNING_SECRET --project-name jrscanprocess    # 32+ random characters, signs private download links
+npx wrangler pages secret put TURNSTILE_SECRET --project-name jrscanprocess  # optional (Cloudflare Turnstile)
 npm run deploy
 ```
 

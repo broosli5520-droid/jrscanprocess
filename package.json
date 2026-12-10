@@ -10,7 +10,7 @@
     "db:migrate:local": "wrangler d1 migrations apply jr_db --local",
     "db:migrate:remote": "wrangler d1 migrations apply jr_db --remote",
     "preview": "npm run build && npm run db:migrate:local && wrangler pages dev ./dist --port 8787",
-    "deploy": "npm run build && wrangler pages deploy ./dist --project-name jr-scan-process",
+    "deploy": "npm run build && wrangler pages deploy ./dist --project-name jrscanprocess",
     "test": "vitest run",
     "test:e2e": "python3 tests/e2e/run_e2e.py",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p worker/tsconfig.json --noEmit"

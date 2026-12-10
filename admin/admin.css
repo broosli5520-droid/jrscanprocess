@@ -108,3 +108,15 @@ textarea.ai { resize: vertical; line-height: 1.5; } .ai[disabled] { background: 
 .adm .am, .adm-auth .am, .adm .kpi span, .adm .at th, .adm .dl dt { color: #505966; }
 .adm .af small, .adm-auth .af small, .adm .bars span { color: #596273; }
 .adm .pb-fr.mobile iframe { max-width: 100%; }
+
+/* Explicit route-local palette, loaded synchronously by main.tsx. */
+#root .adm, #root .adm-auth, #root > .adm-c { --ink:#18212f; --mut:#4b5563; --mut-2:#596273; --on-dark:#fff; --line-dark:#465264; color:#18212f; color-scheme:light; }
+#root .adm .adm-s { background:#18212f; color:#fff; }
+#root .adm .adm-s nav a { color:#dbe2eb; }
+#root .adm .adm-s nav a.active { color:#fff; background:#344256; }
+#root .adm .adm-s .am { color:#c5cedb; }
+#root .adm .adm-m, #root .adm .card, #root .adm .kpi, #root .adm .dlg-b, #root .adm-auth .adm-ab { color:#18212f; }
+#root .adm .abtn, #root .adm-auth .abtn { color:#fff; background:#18212f; }
+#root .adm .abtn.sec { color:#18212f; background:#fff; }
+#root .adm .abtn.danger { background:#a5231b; }
+#root .adm .abtn.wa { background:#146c3b; }

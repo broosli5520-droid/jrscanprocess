@@ -3,7 +3,7 @@
 Keep the existing Worker and Pages projects and the existing jr_db database. Do not delete or reset anything. No R2 required.
 
 ## Dashboard route (recommended for this existing deployment)
-1. Extract this ZIP. Upload files and folders to the existing GitHub root, including scripts, functions, migrations and public. **Do not replace the working wrangler.jsonc** containing your actual database ID. If uploading a fresh configuration, replace its placeholder with the actual ID first.
+1. Extract this ZIP. Upload files and folders to the existing GitHub root, including scripts, functions, migrations and public. Replace wrangler.jsonc as well: the supplied existing database ID is already configured.
 2. Worker Settings > Builds: build command `npm run build`, deploy command `npm run deploy:ready`, root `/`. This command applies tracked D1 migrations before deploying. The build token needs D1 edit permission as well as Worker deployment permissions. If permission is denied, use the Windows route below. If migrations were applied manually, inspect history before using this command. The reported database was empty except _cf_KV.
 3. Deploy the latest commit. Pages settings: `npm run build`, output `dist`, root `/`, branch `main`. Keep Pages Functions enabled. Both projects should use the latest commit.
 4. Check https://jrscanprocess.pages.dev/api/public/bootstrap and https://jrscanprocess.pages.dev/api/public/page/home then open the homepage. Verify settings, services and content are returned.

@@ -3,7 +3,7 @@
 No object-storage subscription or payment card is required by this architecture. Stay within Workers and D1 free quotas. Public images use existing static assets or direct HTTPS links; customer artwork is sent manually in WhatsApp.
 
 ## Dashboard deployment
-1. In Cloudflare Storage & databases → D1, create `jr_db` (or reuse your existing database). Copy its database ID into `wrangler.jsonc`, replacing `REPLACE_WITH_D1_DATABASE_ID`.
+1. In Cloudflare Storage & databases → D1, create `jr_db` (or reuse your existing database). The existing database ID supplied by the owner is already configured in `wrangler.jsonc`.
 2. Keep the Worker name `jrscanprocess`. Leave `SITE_URL` empty to derive the URL from the request, or set it to your canonical HTTPS domain. Keep `COOKIE_SECURE` true in production.
 3. Upload the extracted project files to the root of the GitHub main branch, replacing old files. Do not upload only the ZIP. Include the migrations folder and all source files.
 4. In Workers & Pages → jrscanprocess → Settings → Builds, set root `/`, branch `main`, build command `npm run build`, deploy command `npx wrangler deploy`. Save and trigger a new build from the latest commit.

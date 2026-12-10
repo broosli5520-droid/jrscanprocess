@@ -4,5 +4,5 @@
 - Existing Pages bridge mock tests: POST, cookies, CSRF, query, media redirect and error handling passed.
 - New Node scripts syntax check: PASS.
 - Full npm installation/build: BLOCKED by unavailable cached dependency (zod); no live deployment or browser end-to-end test performed.
-- Actual D1 ID must be preserved from existing GitHub configuration. Build token D1 permission and admin secret require account-side setup.
+- Supplied D1 ID is now embedded in wrangler.jsonc; ownership and remote access not verified. Build token D1 permission and admin secret require account-side setup.
 - Existing npm audit warnings not resolved in this release. External demo image availability not verified.

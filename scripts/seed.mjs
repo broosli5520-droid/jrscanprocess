@@ -17,7 +17,7 @@ const settings = {
   brand: { colors: { accent: '#F7963A', sky: '#3DB4F0' }, logo: null },
   nav: { main: [{ label: 'Home', href: '/' }, { label: 'Services', href: '/services' }, { label: 'Work', href: '/portfolio' }, { label: 'About', href: '/about' }, { label: 'Contact', href: '/contact' }, { label: 'Track order', href: '/track-order' }], cta: { label: 'Order now', href: '/order' } },
   footer: { text: 'Prepress, printing plates and packaging design for brands, printers and converters in Lahore.' },
-  forms: { turnstile_site_key: '', max_upload_mb: 50 },
+  forms: { turnstile_site_key: '', max_upload_mb: 25 },
   automation: { open_whatsapp_after_order: true, notify_new_orders: true, review_on_open: true, templates: {
     'New Inquiry': 'Assalam o Alaikum {name}, we have received your request {ref}. We will review it and reply shortly. — {business}',
     'Under Review': 'Assalam o Alaikum {name}, your request {ref} is being reviewed by our team. — {business}',

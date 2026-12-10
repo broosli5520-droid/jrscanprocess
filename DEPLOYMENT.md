@@ -1,50 +1,96 @@
-# Deploy JR Scan Process — Workers Free + D1 Free
+# Deployment (Cloudflare Pages)
 
-No object-storage subscription or payment card is required by this architecture. Stay within Workers and D1 free quotas. Public images use existing static assets or direct HTTPS links; customer artwork is sent manually in WhatsApp.
+The site runs as a **Cloudflare Pages** project with D1 (database) and R2 (file storage). The free plan is enough to start.
 
-## Dashboard deployment
-1. In Cloudflare Storage & databases → D1, create `jr_db` (or reuse your existing database). The existing database ID supplied by the owner is already configured in `wrangler.jsonc`.
-2. Keep the Worker name `jrscanprocess`. Leave `SITE_URL` empty to derive the URL from the request, or set it to your canonical HTTPS domain. Keep `COOKIE_SECURE` true in production.
-3. Upload the extracted project files to the root of the GitHub main branch, replacing old files. Do not upload only the ZIP. Include the migrations folder and all source files.
-4. In Workers & Pages → jrscanprocess → Settings → Builds, set root `/`, branch `main`, build command `npm run build`, deploy command `npx wrangler deploy`. Save and trigger a new build from the latest commit.
-5. Before using the website, apply ALL database migrations (including 0003). Recommended: use the terminal commands below. Alternatively, for a completely fresh database only, execute the SQL files in order in the D1 console if supported; do not mix manual SQL with Wrangler migration tracking.
-6. In Worker Settings → Variables and Secrets, add a secret `SETUP_TOKEN` containing a long random value. Never commit it to GitHub. Open `/admin` on the deployed HTTPS site and create the owner account using that token. Remove the token after setup. Configure the real WhatsApp number in Site settings.
+How it works: `npm run build` puts the website in `dist/` and bundles the API (`worker/`) into `dist/_worker.js`. Pages runs that file in front of the site ("advanced mode"), so the website, API, admin panel and media all live on one `*.pages.dev` address.
 
-## Terminal setup (recommended for migrations)
-Install Node.js 22 and open a terminal in the extracted project directory.
+## Option A — from your computer (quickest)
+
 ```bash
-npm ci
+npm install
 npx wrangler login
-# Only if the database does not already exist:
-npx wrangler d1 create jr_db
-# Insert the real database ID into wrangler.jsonc before continuing.
-npm run db:migrate:remote
-npm run build
-npx wrangler deploy
-npx wrangler secret put SETUP_TOKEN
-```
-If Git builds are enabled, use the dashboard to set secrets and trigger builds instead of deploying twice. Optional Turnstile requires `TURNSTILE_SECRET` and a matching public site key.
 
-## Media and orders
-Use Admin → Media library → Add image URL. Supply a direct public HTTPS image URL you have permission to use. Choose it in any service, project or page image picker. Replace image URL preserves the media ID. External hosts may block hotlinking or remove images; use reliable authorized sources. Existing local assets remain bundled by Vite. No binary uploads are supported in this edition. Customer orders are saved in D1 and get a reference and private tracking code. WhatsApp opens a prefilled message; the customer presses Send and attaches artwork manually. If no WhatsApp number is configured, the order still saves and staff must contact the customer.
+# 1. Database — copy the printed database_id into wrangler.jsonc → d1_databases[0].database_id
+npx wrangler d1 create jr_db
+
+# 2. File storage
+npx wrangler r2 bucket create jr-files
+
+# 3. Tables + starter content
+npm run db:migrate:remote
+
+# 4. Create the Pages project and deploy
+npx wrangler pages project create jr-scan-process --production-branch main
+npm run deploy
+
+# 5. Secrets (never put these in code), then deploy once more so they apply
+npx wrangler pages secret put SETUP_TOKEN --project-name jr-scan-process       # long random string, used once to create the owner
+npx wrangler pages secret put SIGNING_SECRET --project-name jr-scan-process    # 32+ random characters, signs private download links
+npx wrangler pages secret put TURNSTILE_SECRET --project-name jr-scan-process  # optional (Cloudflare Turnstile)
+npm run deploy
+```
+
+Open `https://jr-scan-process.pages.dev/admin`, enter the SETUP_TOKEN and create the owner account. After that, setup is locked.
+
+## Option B — GitHub + Pages dashboard (auto-deploy on every push)
+
+1. Push this folder to a GitHub repository (do **not** commit `.dev.vars`).
+2. Create the D1 database and R2 bucket (steps 1–3 above), and put the database_id in `wrangler.jsonc`.
+3. Cloudflare dashboard → **Workers & Pages → Create → Pages → Connect to Git** → choose the repo.
+   - Build command: `npm run build`
+   - Build output directory: `dist`
+4. The D1 and R2 bindings and the variables are read from `wrangler.jsonc`. Add the secrets under **Settings → Variables and Secrets** (SETUP_TOKEN, SIGNING_SECRET, optional TURNSTILE_SECRET), then **Retry deployment**.
+
+## Settings in wrangler.jsonc
+
+- `SITE_URL` — your real address (e.g. `https://jrscanprocess.com`). Used for canonical URLs, the sitemap and Open Graph tags.
+- `COOKIE_SECURE` — keep `"true"` in production (secure cookies + HSTS). Local testing uses `false` from `.dev.vars`.
+- `MAX_UPLOAD_MB` — upload limit (default 50).
+
+## Custom domain
+
+**Workers & Pages → jr-scan-process → Custom domains → Set up a custom domain.** Then update `SITE_URL` and deploy again.
 
 ## Local testing
+
 ```bash
-npm ci
-# Copy .dev.vars.example to .dev.vars and set a private setup token.
-npm run build
-npm run db:migrate:local
-npx wrangler dev --local --port 8787 --var COOKIE_SECURE:false
-npm test
-npm run typecheck
+cp .dev.vars.example .dev.vars   # then fill in local values
+npm run preview                  # builds, creates local tables, runs at http://127.0.0.1:8787
 ```
-Use HTTP only for local testing; production cookies remain secure. Run the Playwright suite against a fresh local database with an owner account. See README.
 
-## Backup and SEO
-Export D1 with `npx wrangler d1 export jr_db --remote --output=backup.sql`. Admin JSON backups contain content and image links, not external image bytes. Existing legacy binary files are not migrated; if an older installation has any, preserve them separately before switching. Submit `/sitemap.xml` to Search Console after setting the final domain. Keep business details verified.
+## Daily housekeeping
 
-## Existing Pages deployment
-See START-HERE.md for the Pages Functions bridge and migration instructions. Preserve the existing real D1 ID. The Worker remains the backend; Pages uses the same-origin bridge. The Pages project uses build output `dist` and the `functions` directory at repository root.
+Pages has no scheduled jobs, so housekeeping runs by itself in the background the first time the dashboard is opened each day: it removes uploads never sent with an order (after 24 h), clears expired sign-ins and closes orders left "Ready" for 14 days.
 
-## Database-first deployment (current release)
-For the existing empty D1 database, use `npm run deploy:ready` as the Worker deploy command after `npm run build`. The script validates the configured ID and applies tracked migrations before deployment, stopping on any error. D1 edit permissions are required. Alternatively use SETUP-WINDOWS.bat with your authenticated account. See START-HERE.md. Never reset an existing database or rerun manually applied schema without checking migration history.
+## Search engines
+
+- Submit `https://your-domain/sitemap.xml` in Google Search Console. The sitemap is generated live from the database.
+- `robots.txt` blocks `/admin`, `/api/` and `/track-order`.
+- Titles, descriptions, canonical URLs, Open Graph and JSON-LD (LocalBusiness, Service, BreadcrumbList) are added on the server.
+- Business address and phone go into structured data only after they are marked **confirmed** in Site settings.
+
+## Backups
+
+- **Content:** Dashboard → Backup & export → *Download content backup* (JSON). Restore from the same page.
+- **Database:** `npx wrangler d1 export jr_db --remote --output=backup.sql`
+- **Files:** R2 bucket `jr-files` (customer artwork in `orders/`, site media in `media/`).
+- **Point-in-time recovery:** `npx wrangler d1 time-travel restore jr_db --timestamp=…` (last 30 days).
+
+## Optional: automatic WhatsApp messages
+
+By default the customer's own WhatsApp opens with the order typed in; nothing is sent automatically. Sending from the business number automatically needs Meta's **WhatsApp Business Cloud API** (business verification, per-conversation pricing). Add `WHATSAPP_TOKEN` and `WHATSAPP_PHONE_ID` as secrets and call the Graph API from the order `PATCH` handler in `worker/routes/admin.ts`.
+
+## Security summary
+
+| Area | How it is handled |
+|---|---|
+| Passwords | PBKDF2-SHA256 (100k iterations), random salt per user |
+| Sessions | HttpOnly, SameSite=Strict, Secure cookies; 12-hour expiry; stored hashed in D1 |
+| CSRF | Every state-changing admin request must send the session's CSRF token |
+| Roles | Owner, Editor and Viewer, checked on the server for every request |
+| Rate limiting | Login, setup, uploads, orders and tracking limited per IP |
+| Uploads | Extension allow-list, size limit, magic-byte check, scripted SVGs rejected. Customer files are private, served only via 15-minute signed links to signed-in staff |
+| Tracking | Needs the reference **and** a private 8-character code (stored hashed) |
+| Headers | CSP, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, frame-ancestors 'self', HSTS (production) |
+| Audit | Sign-ins and every change logged with user and IP |
+| SQL | Parameterised queries only; table/column names from a fixed allow-list |

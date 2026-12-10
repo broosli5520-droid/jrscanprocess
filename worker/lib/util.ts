@@ -3,8 +3,8 @@ import type { Field } from '../../shared/entities';
 import { slugify } from '../../shared/entities';
 
 export interface Env {
-  DB: D1Database; ASSETS: Fetcher;
-  SITE_URL: string; COOKIE_SECURE: string;
+  DB: D1Database; FILES: R2Bucket; ASSETS: Fetcher;
+  SITE_URL: string; MAX_UPLOAD_MB: string; COOKIE_SECURE: string;
   SETUP_TOKEN?: string; SIGNING_SECRET?: string; TURNSTILE_SECRET?: string;
 }
 export interface User { id: number; email: string; name: string; role: 'owner' | 'editor' | 'viewer' }

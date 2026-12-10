@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Arrow, Img, Accordion, Btn, Paras, WaIcon } from './ui';
+import { Lightbox, Arrow, Img, sized, Accordion, Btn, Paras, WaIcon } from './ui';
 import { useStore } from '../lib/store';
 import { useFetch } from '../lib/hooks';
 import { mediaUrl } from '../lib/api';
@@ -19,10 +20,10 @@ function Head({ d, right }: { d: any; right?: React.ReactNode }) {
 
 /* Hero: big liquid-glass wordmark, the client's own photo (set in the dashboard) behind it, and a glass "dock" of services. */
 function Hero({ d }: { s: Section; d: any }) {
-  const { boot } = useStore(); const svcs = (boot?.services || []).slice(0, 5); const name = boot?.settings?.business?.name || 'JR Scan Process';
+  const { boot } = useStore(); const svcs = (boot?.services || []).slice(0, 5); const [bad, setBad] = useState(false); const img = d.media && !bad; const name = boot?.settings.business?.name || 'JR Scan Process';
   return <section className="hero wrap">
-    <div className={`hero-stage ${d.media ? 'has-img' : ''}`}>
-      {d.media ? <img className="hero-img" src={mediaUrl(d.media)} alt="" fetchPriority="high" /> : <div className="hero-art" aria-hidden="true"><i /><i /><i /><i /></div>}
+    <div className={`hero-stage ${img ? 'has-img' : ''}`}>
+      {img ? <img onError={() => setBad(true)} className="hero-img" src={sized(mediaUrl(d.media), 1600)} srcSet={`${sized(mediaUrl(d.media), 800)} 800w, ${sized(mediaUrl(d.media), 1600)} 1600w, ${sized(mediaUrl(d.media), 2400)} 2400w`} sizes="100vw" alt="" fetchPriority="high" decoding="async" /> : <div className="hero-art" aria-hidden="true"><i /><i /><i /><i /></div>}
       <div className="hero-in">
         {d.eyebrow && <p className="hero-pill glass rim">{d.eyebrow}</p>}
         <p className="wordmark" aria-hidden="true">{name}</p>
@@ -32,6 +33,24 @@ function Hero({ d }: { s: Section; d: any }) {
       </div>
       {svcs.length > 0 && <nav className="dock glass rim" aria-label="Popular services">{svcs.map(s => <Link key={s.slug} to={`/services/${s.slug}`}>{s.title}</Link>)}</nav>}
     </div>
+  </section>;
+}
+
+/* Google reviews: screenshots added in the dashboard + a one-tap "write a review" link */
+function Reviews({ d }: { s: Section; d: any }) {
+  const { boot } = useStore(); const r = boot?.settings.reviews || {}; const shots: number[] = (r.screenshots || []).filter(Boolean);
+  const [lb, setLb] = useState<number | null>(null);
+  const url = r.place_id ? `https://search.google.com/local/writereview?placeid=${encodeURIComponent(r.place_id)}` : (/^https:\/\//.test(r.write_url || '') ? r.write_url : '');
+  const all = r.place_id ? `https://search.google.com/local/reviews?placeid=${encodeURIComponent(r.place_id)}` : (/^https:\/\//.test(r.read_url || '') ? r.read_url : '');
+  if (!shots.length && !url) return null;
+  return <section className="sec wrap rvw">
+    <div className="sh"><p className="eyebrow">{d.eyebrow || 'Reviews'}</p><h2 className="t-2">{d.title || 'What customers say on Google'}</h2>{d.text && <p className="lead">{d.text}</p>}</div>
+    {shots.length > 0 && <div className="rvw-g">{shots.map((id, i) => <button key={id} type="button" className="rvw-i glass" onClick={() => setLb(i)} aria-label="Open review screenshot"><img src={mediaUrl(id)} alt="Google review screenshot" loading="lazy" decoding="async" /></button>)}</div>}
+    <div className="row-btns center rvw-b">
+      {url && <a className="btn" href={url} target="_blank" rel="noopener noreferrer"><span className="g-star" aria-hidden="true">★</span> Write a Google review</a>}
+      {all && <a className="btn ghost" href={all} target="_blank" rel="noopener noreferrer">Read all reviews ↗</a>}
+    </div>
+    {lb != null && <Lightbox items={shots.map(id => ({ id, alt: 'Google review screenshot' }))} index={lb} onClose={() => setLb(null)} />}
   </section>;
 }
 
@@ -96,7 +115,7 @@ function Faq({ d }: { s: Section; d: any }) {
 }
 
 function Inquiry({ d }: { s: Section; d: any }) {
-  const { wa, boot } = useStore(); const w = wa(boot?.settings?.whatsapp?.greeting);
+  const { wa, boot } = useStore(); const w = wa(boot?.settings.whatsapp?.greeting);
   return <section className="sec wrap"><div className="cta glass rim rv">
     <div><h2 className="t-2">{d.title}</h2><p className="lead">{d.text}</p></div>
     <div className="row-btns"><Btn to="/order">{d.cta || 'Order now'} <Arrow /></Btn>{w && <Btn href={w} variant="wa"><WaIcon /> WhatsApp</Btn>}</div>
@@ -118,7 +137,7 @@ function ImageSec({ d }: { s: Section; d: any }) {
 
 const MAP: Record<string, (p: { s: Section; d: any }) => JSX.Element | null> = {
   hero3d: Hero, intro: Intro, services: Services, portfolio: Portfolio, separation: () => null, process: Process, materials: Materials,
-  industries: Industries, testimonials: Testimonials, faq: Faq, inquiry: Inquiry, richtext: RichText, image: ImageSec,
+  reviews: Reviews, industries: Industries, testimonials: Testimonials, faq: Faq, inquiry: Inquiry, richtext: RichText, image: ImageSec,
 };
 
 export function PageHead({ head, crumbs, children }: { head?: Section; crumbs?: [string, string?][]; children?: React.ReactNode; dark?: boolean }) {

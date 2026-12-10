@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Field } from '../../shared/entities';
 import { slugify } from '../../shared/entities';
-import { api, mediaUrl } from '../lib/api';
+import { api, upload, mediaUrl } from '../lib/api';
 
 const arr = (v: unknown): any[] => Array.isArray(v) ? v : (() => { try { const j = JSON.parse(String(v ?? '[]')); return Array.isArray(j) ? j : []; } catch { return []; } })();
 
@@ -61,7 +61,7 @@ export function MediaPick({ value, onChange }: { value: number | null; onChange:
     <div className="mp-b"><button type="button" className="ab" onClick={() => setOpen(true)}>{value ? 'Change' : 'Choose image'}</button>{value && <button type="button" className="ab" onClick={() => onChange(null)}>Remove</button>}</div>
     {open && <MediaDialog onPick={id => { onChange(id); setOpen(false); }} onClose={() => setOpen(false)} />}</div>;
 }
-function MediaList({ value, onChange }: { value: number[]; onChange: (v: number[]) => void }) {
+export function MediaList({ value, onChange }: { value: number[]; onChange: (v: number[]) => void }) {
   const [open, setOpen] = useState(false);
   return <div><div className="ml">{value.map((id, i) => <div key={id + '-' + i} className="ml-i"><img src={mediaUrl(id)} alt="" /><div><Mv i={i} n={value.length} on={(a, b) => { const c = [...value]; [c[a], c[b]] = [c[b], c[a]]; onChange(c); }} /><button type="button" className="ab x" onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label="Remove">×</button></div></div>)}</div>
     <button type="button" className="ab" onClick={() => setOpen(true)}>+ Add images</button>{open && <MediaDialog multi onPick={id => onChange([...value, id])} onClose={() => setOpen(false)} />}</div>;
@@ -70,10 +70,9 @@ export function MediaDialog({ onPick, onClose, multi }: { onPick: (id: number) =
   const [rows, setRows] = useState<any[]>([]); const [q, setQ] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const load = () => api(`/api/admin/media?q=${encodeURIComponent(q)}`).then(r => setRows(r.rows.filter((m: any) => m.mime.startsWith('image/'))));
   useEffect(() => { load(); }, [q]); // eslint-disable-line
-  const [url, setUrl] = useState('');
-  const add = async () => { setBusy(true); setErr(''); try { const m = await api('/api/admin/media', {method:'POST',body:{url,folder:'general'}}); onPick(m.id); setUrl(''); await load(); } catch(e:any) { setErr(e.message); } finally {setBusy(false);} };
+  const up = async (files: FileList | null) => { if (!files) return; setBusy(true); setErr(''); try { for (const f of Array.from(files)) { const fd = new FormData(); fd.append('file', f); fd.append('folder', 'general'); const m = await upload('/api/admin/media', fd); onPick(m.id); } await load(); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
   return <div className="dlg" role="dialog" aria-modal="true" aria-label="Media library" onClick={e => e.target === e.currentTarget && onClose()}><div className="dlg-b">
-    <div className="dlg-h"><b>Choose {multi ? 'images' : 'an image'}</b><input className="ai" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} /><input className="ai" aria-label="HTTPS image URL" placeholder="https://…" value={url} onChange={e=>setUrl(e.target.value)} /><button type="button" className="ab" disabled={busy||!url} onClick={add}>Add image URL</button><button className="ab" onClick={onClose}>Done</button></div>
+    <div className="dlg-h"><b>Choose {multi ? 'images' : 'an image'}</b><input className="ai" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} /><label className="ab">{busy ? 'Uploading…' : 'Upload new'}<input type="file" accept="image/*" multiple className="sr" onChange={e => up(e.target.files)} /></label><button className="ab" onClick={onClose}>Done</button></div>
     {err && <p className="aerr">{err}</p>}
     <div className="mg">{rows.map(m => <button key={m.id} type="button" onClick={() => onPick(m.id)} title={m.alt || m.filename}><img src={mediaUrl(m.id)} alt={m.alt} loading="lazy" />{m.demo ? <span className="dm">demo</span> : null}</button>)}</div>
   </div></div>;

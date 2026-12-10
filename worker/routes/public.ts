@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import type { Env, User } from '../lib/util';
 import { J, bad, rateLimit, turnstile, getSettings, ip, HttpError } from '../lib/util';
-import { randomCode, sha256 } from '../lib/crypto';
+import { randomCode, randomToken, sha256 } from '../lib/crypto';
+import { checkUpload, ORDER_EXTS, safeName } from '../lib/files';
 import { readSession } from '../lib/auth';
 
 type V = { Bindings: Env; Variables: { user: User; csrf: string } };
@@ -12,7 +13,7 @@ const parseSvc = (r: any) => r && ({ ...r, benefits: J(r.benefits, []), specs: J
 const parseProj = (r: any) => r && ({ ...r, gallery: J(r.gallery, []), videos: J(r.videos, []), services: J(r.services, []), client: r.client_public ? r.client : '' });
 
 /* Public settings only — never expose internal keys. */
-const PUBLIC_KEYS = ['business', 'contact', 'hours', 'social', 'whatsapp', 'brand', 'nav', 'footer', 'seo', 'forms'];
+const PUBLIC_KEYS = ['business', 'contact', 'hours', 'social', 'whatsapp', 'brand', 'nav', 'footer', 'seo', 'forms', 'translations', 'reviews'];
 const PUBLIC_AUTOMATION = (a: any) => ({ open_whatsapp_after_order: a?.open_whatsapp_after_order !== false });
 pub.get('/bootstrap', async c => {
   const s = await getSettings(c.env.DB); const out: Record<string, unknown> = {};
@@ -75,7 +76,18 @@ pub.get('/media-meta', async c => {
   return c.json((await c.env.DB.prepare(`SELECT id,alt,width,height,mime,demo FROM media WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results);
 });
 
-pub.post('/upload', c => c.json({ error: 'Send artwork through WhatsApp after submitting your order.' }, 410));
+/* ---------- uploads (customer artwork, stored privately) ---------- */
+pub.post('/upload', async c => {
+  await rateLimit(c as any, 'upload', 40, 600);
+  const fd = await c.req.formData(); const file = fd.get('file') as unknown as File;
+  const max = Number(c.env.MAX_UPLOAD_MB || 50);
+  const { mime } = await checkUpload(file, max, ORDER_EXTS);
+  const token = randomToken(18), key = `orders/pending/${randomToken(12)}/${safeName(file.name)}`;
+  await c.env.FILES.put(key, file.stream(), { httpMetadata: { contentType: mime, contentDisposition: 'attachment' } });
+  const r = await c.env.DB.prepare('INSERT INTO order_files (upload_token,r2_key,filename,mime,size) VALUES (?,?,?,?,?) RETURNING id')
+    .bind(await sha256(token), key, safeName(file.name), mime, file.size).first<{ id: number }>();
+  return c.json({ id: r!.id, token, name: safeName(file.name), size: file.size });
+});
 
 /* ---------- orders & quotations ---------- */
 const s = (v: unknown, max: number) => (v == null ? '' : String(v)).trim().slice(0, max);
@@ -118,6 +130,7 @@ pub.post('/orders', async c => {
   const oid = o!.id; const stmts = [c.env.DB.prepare('INSERT INTO order_events (order_id,status) VALUES (?,?)').bind(oid, 'New Inquiry')];
   for (const it of clean as any[]) stmts.push(c.env.DB.prepare('INSERT INTO order_items (order_id,service_slug,service_title,quantity,width_mm,height_mm,material,finish,specs,notes) VALUES (?,?,?,?,?,?,?,?,?,?)')
     .bind(oid, it.slug, it.title, it.quantity, it.w, it.h, it.material, it.finish, JSON.stringify(it.specs), it.notes));
+  for (const f of (Array.isArray(b.files) ? b.files.slice(0, 20) : [])) stmts.push(c.env.DB.prepare('UPDATE order_files SET order_id=?, upload_token=NULL WHERE id=? AND upload_token=? AND order_id IS NULL').bind(oid, Number(f.id), await sha256(String(f.token))));
   await c.env.DB.batch(stmts);
   return c.json({ ref, code, kind, items: clean });
 });

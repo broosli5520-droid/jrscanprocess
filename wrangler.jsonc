@@ -1,11 +1,11 @@
 {
-  // JR Scan Process — single Cloudflare Worker serving the SPA, the API and media.
-  "name": "jrscanprocess",
-  "main": "worker/index.ts",
+  // JR Scan Process — Cloudflare PAGES project.
+  // The build puts the site in ./dist and the API (worker/) in ./dist/_worker.js (Pages "advanced mode").
+  "name": "jr-scan-process",
+  "pages_build_output_dir": "./dist",
   "compatibility_date": "2025-09-01",
   "compatibility_flags": ["nodejs_compat"],
-  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true },
-  "d1_databases": [{ "binding": "DB", "database_name": "jr_db", "database_id": "d6236e61-6cbb-44c9-8a66-23d1f4896ff8", "migrations_dir": "migrations" }],
-  "triggers": { "crons": ["30 21 * * *"] },  // nightly housekeeping, 02:30 Pakistan time
-  "vars": { "SITE_URL": "https://jrscanprocess.pages.dev", "COOKIE_SECURE": "true" }
+  "d1_databases": [{ "binding": "DB", "database_name": "jr_db", "database_id": "REPLACE_WITH_D1_DATABASE_ID", "migrations_dir": "migrations" }],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "jr-files" }],
+  "vars": { "SITE_URL": "https://jr-scan-process.pages.dev", "MAX_UPLOAD_MB": "50", "COOKIE_SECURE": "true" }
 }

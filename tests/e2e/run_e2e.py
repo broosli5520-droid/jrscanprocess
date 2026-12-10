@@ -9,8 +9,7 @@ from playwright.async_api import async_playwright
 BASE = os.environ.get('BASE', 'http://127.0.0.1:8787')
 EMAIL = os.environ.get('ADMIN_EMAIL', 'owner@example.com'); PASSWORD = os.environ.get('ADMIN_PASSWORD', 'Strongpass123')
 SHOTS = os.path.join(os.path.dirname(__file__), 'shots'); os.makedirs(SHOTS, exist_ok=True)
-ROUTES = ['/', '/about', '/services', '/services/colour-separation', '/portfolio', '/process', '/industries', '/gallery',
-          '/resources', '/resources/preparing-print-ready-files', '/faq', '/request-quote', '/order', '/track-order', '/contact', '/privacy-policy', '/terms', '/does-not-exist']
+ROUTES = ['/', '/about', '/services', '/services/colour-separation', '/portfolio', '/faq', '/order', '/track-order', '/contact', '/privacy-policy', '/terms', '/does-not-exist']
 WIDTHS = [int(w) for w in os.environ.get('WIDTHS', '320,390,768,1024,1440').split(',')]
 fails = []
 def check(cond, msg):
@@ -51,12 +50,17 @@ async def main():
 
         # ---------- quote flow ----------
         ctx = await b.new_context(viewport={'width': 1280, 'height': 900}); pg = await ctx.new_page()
-        await pg.goto(BASE + '/request-quote?service=colour-separation', wait_until='networkidle')
+        await pg.goto(BASE + '/request-quote?service=colour-separation', wait_until='networkidle')  # old link redirects to /order
         check(await pg.locator('.chip[aria-pressed=true]').count() == 1, 'service from link is preselected')
         await pg.get_by_role('button', name='Packaging Design', exact=True).click()
         check(await pg.locator('.chip[aria-pressed=true]').count() == 2, 'second service picked with one tap')
-        check(await pg.locator('.drop input[type=file]').count() == 0, 'no artwork upload control')
-        r = await pg.request.post(BASE + '/api/public/upload'); check(r.status == 410, 'legacy upload disabled')
+        open('/tmp/art.pdf', 'wb').write(b'%PDF-1.4\n% test artwork\n')
+        await pg.set_input_files('.drop input[type=file]', '/tmp/art.pdf'); await pg.wait_for_selector('.ups .ok', timeout=10000)
+        check(True, 'artwork uploaded')
+        open('/tmp/evil.pdf', 'wb').write(b'MZ\x90\x00 not a pdf')
+        await pg.set_input_files('.drop input[type=file]', '/tmp/evil.pdf'); await pg.wait_for_selector('.ups .err', timeout=10000)
+        check(True, 'fake PDF rejected by server')
+        await pg.get_by_role('button', name='Remove evil.pdf').click()
         await pg.get_by_role('button', name='Send order on WhatsApp').click()
         check(await pg.locator('.err').count() > 0, 'empty contact details blocked')
         await pg.get_by_label('Name *').fill('Test Customer'); await pg.get_by_label('Phone / WhatsApp *').fill('+92 300 1234567')
@@ -78,7 +82,9 @@ async def main():
         await pg.goto(BASE + '/admin/orders'); await pg.get_by_role('link', name=ref).click(); await pg.wait_for_selector('text=Status & quotation')
         t0 = await (await pg.request.post(BASE + '/api/public/track', data={'ref': ref, 'code': code})).json(); check(t0['status'] == 'Under Review', 'automation: opened inquiry moves to Under Review')
         await pg.locator('select').first.select_option('Quotation Sent'); await pg.get_by_label('Quotation amount (PKR)').fill('18500'); await pg.get_by_role('button', name='Save changes').click()
-        await pg.wait_for_selector('.atoast'); check(await pg.locator('.files a').count() == 0, 'no binary attachments')
+        await pg.wait_for_selector('.atoast'); check(await pg.locator('.files a').count() == 1, 'attachment listed with signed link')
+        async with pg.expect_download() as dl: await pg.locator('.files a').first.click()
+        d = await dl.value; check(d.suggested_filename == 'art.pdf', 'attachment downloads for signed-in admin')
         await pg.screenshot(path=f'{SHOTS}/admin_order.png', full_page=True)
         # tracking reflects quotation
         t = await (await pg.request.post(BASE + '/api/public/track', data={'ref': ref, 'code': code})).json()
@@ -106,13 +112,12 @@ async def main():
         bs = await (await pg.request.get(BASE + '/api/public/bootstrap')).json(); check(bs['settings']['whatsapp']['number'] == '923001234567', 'WhatsApp number editable from dashboard')
         # media upload
         await pg.goto(BASE + '/admin/media'); await pg.wait_for_selector('.mlib', state='attached'); await pg.wait_for_timeout(800); n0 = await pg.locator('.mlib button').count()
-        await pg.get_by_label('HTTPS image URL').fill('https://example.com/test-image.webp')
-        await pg.get_by_role('button', name='Add image URL').click(); await pg.wait_for_timeout(1500)
-        check(await pg.locator('.mlib button').count() == n0 + 1, 'image URL added')
+        await pg.set_input_files('label.abtn input[type=file]', os.path.join(os.path.dirname(__file__), '..', '..', 'public', 'favicon.webp')); await pg.wait_for_timeout(1500)
+        check(await pg.locator('.mlib button').count() == n0 + 1, 'media upload')
         # security
         anon = await b.new_context(); ap = await anon.new_page()
         r = await ap.request.get(BASE + '/api/admin/orders'); check(r.status == 401, 'admin API requires sign-in')
-        r = await ap.request.get(BASE + '/files/1?exp=9999999999&sig=forged'); check(r.status == 410, 'legacy file link disabled')
+        r = await ap.request.get(BASE + '/files/1?exp=9999999999&sig=forged'); check(r.status == 403, 'forged file link refused')
         r = await pg.request.patch(BASE + '/api/admin/orders/1', data={'status': 'Completed'}); check(r.status == 403, 'state change without CSRF header refused')
         await anon.close(); await ctx.close(); await b.close()
     print(f'\n{len(fails)} failure(s)'); [print(' -', f) for f in fails]; sys.exit(1 if fails else 0)

@@ -131,6 +131,9 @@ export const MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif
 /* Page sections the visual page builder can arrange. Each section's data is validated against these keys. */
 export interface SectionDef { type: string; label: string; fields: Field[] }
 export const SECTION_TYPES: SectionDef[] = [
+  { type: 'reviews', label: 'Google reviews', fields: [
+    { key: 'eyebrow', label: 'Small label', type: 'text' }, { key: 'title', label: 'Heading', type: 'text' }, { key: 'text', label: 'Short text', type: 'longtext' },
+    { key: 'note', label: 'Screenshots and the Google review link are set in Site settings → Google reviews.', type: 'text' }] },
   { type: 'hero3d', label: 'Hero (top of page)', fields: [
     { key: 'media', label: 'Hero background photo', type: 'media', help: 'A wide, high-quality photo of your work or studio (2400 px wide or more).' },
     { key: 'eyebrow', label: 'Small label', type: 'text' }, { key: 'title', label: 'Headline', type: 'text' }, { key: 'text', label: 'Supporting copy', type: 'longtext' },

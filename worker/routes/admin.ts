@@ -1,10 +1,11 @@
+import { housekeepingIfDue } from '../lib/housekeeping';
 import { Hono } from 'hono';
 import type { Env, User } from '../lib/util';
 import { J, bad, audit, coerce, HttpError, getSettings } from '../lib/util';
 import { requireAuth, allow, writers } from '../lib/auth';
 import { ENTITIES, ORDER_STATUSES, PAYMENT_STATUSES, ROLES, SECTION_TYPES, PAGE_KEYS } from '../../shared/entities';
-import { hashPassword, randomToken } from '../lib/crypto';
-import { safeName } from '../lib/files';
+import { hashPassword, randomToken, signPath } from '../lib/crypto';
+import { checkUpload, MEDIA_EXTS, safeName, imageSize } from '../lib/files';
 
 type V = { Bindings: Env; Variables: { user: User; csrf: string } };
 export const admin = new Hono<V>();
@@ -19,6 +20,7 @@ admin.get('/pulse', async c => {
 });
 
 admin.get('/overview', async c => {
+  c.executionCtx.waitUntil(housekeepingIfDue(c.env).catch(() => {}));
   const db = c.env.DB;
   const by = (await db.prepare('SELECT status, COUNT(*) n FROM orders GROUP BY status').all<any>()).results;
   const n = (s: string) => by.find(x => x.status === s)?.n || 0;
@@ -119,6 +121,14 @@ admin.get('/orders', async c => {
     (SELECT GROUP_CONCAT(service_title, ', ') FROM order_items WHERE order_id=o.id) services FROM orders o ${w} ORDER BY o.id DESC LIMIT ? OFFSET ?`).bind(...args, per, (page - 1) * per).all()).results;
   return c.json({ rows, total, page, per });
 });
+admin.get('/orders.rows', async c => { // all orders as rows, for the Excel export (respects the status filter)
+  const st = c.req.query('status') || '';
+  const rows = (await c.env.DB.prepare(`SELECT o.ref,o.kind,o.status,o.created_at,o.name,o.company,o.phone,o.email,o.city,o.required_date,o.quote_amount,o.est_delivery,o.payment_status,
+    (SELECT GROUP_CONCAT(service_title || ' x' || quantity, '; ') FROM order_items WHERE order_id=o.id) items, o.message,
+    (SELECT COUNT(*) FROM order_files WHERE order_id=o.id) files FROM orders o WHERE (?1 = '' OR o.status = ?1) ORDER BY o.id DESC`).bind(st).all<any>()).results;
+  await audit(c as any, 'export', 'orders');
+  return c.json(rows);
+});
 admin.get('/orders.csv', async c => {
   const rows = (await c.env.DB.prepare(`SELECT o.ref,o.kind,o.status,o.created_at,o.name,o.company,o.phone,o.email,o.city,o.required_date,o.quote_amount,o.est_delivery,o.payment_status,
     (SELECT GROUP_CONCAT(service_title || ' x' || quantity, '; ') FROM order_items WHERE order_id=o.id) items, o.message FROM orders o ORDER BY o.id DESC`).all<any>()).results;
@@ -138,7 +148,8 @@ admin.get('/orders/:id', async c => {
     o.status = 'Under Review';
   }
   const items = (await db.prepare('SELECT * FROM order_items WHERE order_id=?').bind(id).all<any>()).results.map(i => ({ ...i, specs: J(i.specs, {}) }));
-  const files: unknown[] = [];
+  const files = await Promise.all((await db.prepare('SELECT id,filename,mime,size,created_at FROM order_files WHERE order_id=?').bind(id).all<any>()).results
+    .map(async f => ({ ...f, url: await signPath(c.env.SIGNING_SECRET || 'dev-only-secret', `/files/${f.id}`, 900) })));
   const notes = (await db.prepare('SELECT n.id,n.body,n.created_at,u.name FROM order_notes n LEFT JOIN users u ON u.id=n.user_id WHERE order_id=? ORDER BY n.id DESC').bind(id).all()).results;
   const events = (await db.prepare('SELECT status,created_at FROM order_events WHERE order_id=? ORDER BY id').bind(id).all()).results;
   return c.json({ ...o, items, files, notes, events, statuses: ORDER_STATUSES, payments: PAYMENT_STATUSES });
@@ -166,7 +177,8 @@ admin.post('/orders/:id/notes', async c => {
   await audit(c as any, 'note', 'orders', id); return c.json({ ok: true });
 });
 admin.delete('/orders/:id', allow('owner'), async c => {
-  const id = +c.req.param('id');
+  const id = +c.req.param('id'); const files = (await c.env.DB.prepare('SELECT r2_key FROM order_files WHERE order_id=?').bind(id).all<any>()).results;
+  for (const f of files) await c.env.FILES.delete(f.r2_key);
   await c.env.DB.prepare('DELETE FROM orders WHERE id=?').bind(id).run(); await audit(c as any, 'delete', 'orders', id); return c.json({ ok: true });
 });
 
@@ -179,21 +191,20 @@ admin.get('/media', async c => {
   const folders = (await c.env.DB.prepare('SELECT folder, COUNT(*) n FROM media GROUP BY folder ORDER BY folder').all()).results;
   return c.json({ rows, folders });
 });
-function mediaInput(b: any) {
-  let u: URL;
-  try { u = new URL(String(b.url || '')); } catch { throw bad('Enter a valid HTTPS image URL.'); }
-  if (u.protocol !== 'https:' || u.username || u.password || u.href.length > 2000) throw bad('Enter a valid HTTPS image URL without credentials.');
-  const filename = safeName(String(b.filename || u.pathname.split('/').pop() || 'image'));
-  const mime = ({png:'image/png',webp:'image/webp',avif:'image/avif',gif:'image/gif',jpeg:'image/jpeg',jpg:'image/jpeg'} as Record<string,string>)[filename.split('.').pop()?.toLowerCase() || ''] || 'image/jpeg';
-  return { url:u.href, filename, mime };
+async function storeMedia(c: any, file: File, key?: string) {
+  const { mime, ext } = await checkUpload(file, Number(c.env.MAX_UPLOAD_MB || 50), MEDIA_EXTS);
+  const k = key || `media/${randomToken(9)}-${safeName(file.name)}`;
+  await c.env.FILES.put(k, file.stream(), { httpMetadata: { contentType: mime, cacheControl: 'public, max-age=31536000, immutable' } });
+  const dim = ['png', 'jpg', 'jpeg', 'webp'].includes(ext) ? await imageSize(file) : null;
+  return { key: k, mime, dim };
 }
 admin.post('/media', async c => {
-  const b = await c.req.json<any>().catch(() => { throw bad('Use an HTTPS image URL.'); });
-  const m = mediaInput(b);
-  const folder = String(b.folder || 'general').replace(/[^\w-]/g, '').slice(0, 40) || 'general';
-  if (await c.env.DB.prepare('SELECT id FROM media WHERE source_url=?').bind(m.url).first()) throw new HttpError(409, 'This image URL is already in the library.');
-  const r = await c.env.DB.prepare('INSERT INTO media (source_url,filename,mime,size,folder,alt) VALUES (?,?,?,?,?,?) RETURNING *').bind(m.url,m.filename,m.mime,0,folder,String(b.alt || '').slice(0,300)).first<any>();
-  await audit(c as any,'add','media',r.id,m.filename); return c.json(r);
+  const fd = await c.req.formData(); const file = fd.get('file') as unknown as File;
+  const folder = String(fd.get('folder') || 'general').replace(/[^\w-]/g, '').slice(0, 40) || 'general';
+  const { key, mime, dim } = await storeMedia(c, file);
+  const r = await c.env.DB.prepare('INSERT INTO media (r2_key,filename,mime,size,folder,alt,width,height) VALUES (?,?,?,?,?,?,?,?) RETURNING *')
+    .bind(key, safeName(file.name), mime, file.size, folder, String(fd.get('alt') || '').slice(0, 300), dim?.[0] ?? null, dim?.[1] ?? null).first();
+  await audit(c as any, 'upload', 'media', (r as any).id, safeName(file.name)); return c.json(r);
 });
 admin.put('/media/:id', async c => {
   const b = await c.req.json<any>(); const id = +c.req.param('id');
@@ -201,12 +212,12 @@ admin.put('/media/:id', async c => {
   await audit(c as any, 'update', 'media', id); return c.json({ ok: true });
 });
 admin.post('/media/:id/replace', async c => {
-  const id = +c.req.param('id');
-  if (!await c.env.DB.prepare('SELECT id FROM media WHERE id=?').bind(id).first()) throw new HttpError(404,'Not found');
-  const m = mediaInput(await c.req.json<any>().catch(() => { throw bad('Use an HTTPS image URL.'); }));
-  if (await c.env.DB.prepare('SELECT id FROM media WHERE source_url=? AND id<>?').bind(m.url,id).first()) throw new HttpError(409,'This image URL is already in the library.');
-  await c.env.DB.prepare('UPDATE media SET source_url=?,filename=?,mime=?,size=0,width=NULL,height=NULL,demo=0 WHERE id=?').bind(m.url,m.filename,m.mime,id).run();
-  await audit(c as any,'replace','media',id); return c.json({ok:true});
+  const id = +c.req.param('id'); const m = await c.env.DB.prepare('SELECT * FROM media WHERE id=?').bind(id).first<any>(); if (!m) throw new HttpError(404, 'Not found');
+  const fd = await c.req.formData(); const file = fd.get('file') as unknown as File;
+  const { key, mime, dim } = await storeMedia(c, file);
+  if (!m.r2_key.startsWith('demo/') && !m.r2_key.startsWith('https://')) await c.env.FILES.delete(m.r2_key);
+  await c.env.DB.prepare('UPDATE media SET r2_key=?, filename=?, mime=?, size=?, width=?, height=?, demo=0 WHERE id=?').bind(key, safeName(file.name), mime, file.size, dim?.[0] ?? null, dim?.[1] ?? null, id).run();
+  await audit(c as any, 'replace', 'media', id); return c.json({ ok: true });
 });
 async function mediaUsage(db: D1Database, id: number) {
   const used: string[] = []; const has = (j: string) => J<number[]>(j, []).includes(id);
@@ -222,6 +233,7 @@ admin.get('/media/:id/usage', async c => c.json(await mediaUsage(c.env.DB, +c.re
 admin.delete('/media/:id', async c => {
   const id = +c.req.param('id'); const m = await c.env.DB.prepare('SELECT * FROM media WHERE id=?').bind(id).first<any>(); if (!m) throw new HttpError(404, 'Not found');
   const used = await mediaUsage(c.env.DB, id); if (used.length && c.req.query('force') !== '1') throw new HttpError(409, `This file is used in: ${used.join(', ')}`);
+  if (!m.r2_key.startsWith('demo/') && !m.r2_key.startsWith('https://')) await c.env.FILES.delete(m.r2_key);
   await c.env.DB.prepare('DELETE FROM media WHERE id=?').bind(id).run(); await audit(c as any, 'delete', 'media', id, m.filename); return c.json({ ok: true });
 });
 
@@ -270,13 +282,20 @@ admin.post('/pages/:key/restore/:rev', async c => {
 });
 
 /* ---------------- settings ---------------- */
-const SETTING_KEYS = ['business', 'contact', 'hours', 'social', 'whatsapp', 'brand', 'nav', 'footer', 'seo', 'forms', 'automation'];
+const SETTING_KEYS = ['business', 'contact', 'hours', 'social', 'whatsapp', 'brand', 'nav', 'footer', 'seo', 'forms', 'automation', 'translations', 'reviews'];
 admin.get('/settings', async c => c.json(await getSettings(c.env.DB)));
 admin.put('/settings', async c => {
   const b = await c.req.json<Record<string, unknown>>(); const stmts = [];
   for (const k of SETTING_KEYS) if (k in b) {
     const v = JSON.stringify(b[k]); if (v.length > 20000) throw bad(`${k} settings are too large`);
     if (k === 'whatsapp') { const n = String((b[k] as any)?.number || '').replace(/\D/g, ''); if (n && (n.length < 10 || n.length > 15)) throw bad('WhatsApp number must include country code, e.g. 923001234567.'); }
+    if (k === 'social') { for (const [n, u] of Object.entries((b[k] as any) || {})) if (u && !/^https:\/\/[^\s<>"]+$/.test(String(u))) throw bad(`The ${n} link must be a full address starting with https://`); }
+    if (k === 'reviews') { const r = (b[k] as any) || {};
+      if (r.place_id && !/^[A-Za-z0-9_-]{10,200}$/.test(r.place_id)) throw bad('The Google Place ID looks wrong. It usually starts with "ChIJ".');
+      for (const f of ['write_url', 'read_url']) if (r[f] && !/^https:\/\/[^\s<>"]+$/.test(r[f])) throw bad('Review links must start with https://');
+      if (r.screenshots && (!Array.isArray(r.screenshots) || r.screenshots.some((x: any) => !Number.isInteger(x)))) throw bad('Screenshots must be images from the media library.'); }
+    if (k === 'translations') { const t = (b[k] as any) || {}; if (typeof t !== 'object' || Array.isArray(t)) throw bad('Translations must be a list of English → Urdu pairs.');
+      for (const [en, ur] of Object.entries(t)) if (String(en).length > 2000 || String(ur).length > 3000) throw bad('A translation is too long.'); }
     if (k === 'brand') { for (const col of Object.values(((b[k] as any)?.colors) || {})) if (!/^#[0-9a-fA-F]{6}$/.test(String(col))) throw bad('Colours must be hex values like #F28A1E.'); }
     stmts.push(c.env.DB.prepare(`INSERT INTO settings (key,value,updated_at) VALUES (?,?,datetime('now')) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`).bind(k, v));
   }
@@ -329,7 +348,7 @@ admin.post('/restore', allow('owner'), async c => {
   for (const t of [...BACKUP_TABLES].reverse()) if (Array.isArray(b.tables[t])) stmts.push(db.prepare(`DELETE FROM ${t}`));
   for (const t of BACKUP_TABLES) {
     const rows = b.tables[t]; if (!Array.isArray(rows)) continue; const cols = await colsOf(t);
-    for (const r of rows.slice(0, 5000)) { if (t === 'media' && !r.source_url && r.r2_key) r.source_url = r.r2_key; const k = cols.filter(x => x in r); stmts.push(db.prepare(`INSERT INTO ${t} (${k.join(',')}) VALUES (${k.map(() => '?').join(',')})`).bind(...k.map(x => r[x]))); }
+    for (const r of rows.slice(0, 5000)) { const k = cols.filter(x => x in r); stmts.push(db.prepare(`INSERT INTO ${t} (${k.join(',')}) VALUES (${k.map(() => '?').join(',')})`).bind(...k.map(x => r[x]))); }
   }
   await db.batch(stmts); await audit(c as any, 'restore', 'site'); return c.json({ ok: true, statements: stmts.length });
 });

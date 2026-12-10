@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { api, setCsrf, mediaUrl } from '../lib/api';
+import { api, setCsrf, upload, mediaUrl } from '../lib/api';
 import { ENTITIES, ORDER_STATUSES, PAYMENT_STATUSES, SECTION_TYPES, type Field } from '../../shared/entities';
-import { FieldInput, MediaPick } from './fields';
+import { FieldInput, MediaPick, MediaList } from './fields';
 import './admin.css';
 import logoUrl from '../assets/logo.webp';
 
@@ -50,8 +50,7 @@ function Shell({ user, onLogout }: { user: U; onLogout: () => void }) {
     tick(); const t = setInterval(tick, 60000); return () => { alive = false; clearInterval(t); };
   }, []);
   const links: [string, string, boolean?][] = [['/admin', 'Overview'], ['/admin/orders', 'Orders & quotes'], ['/admin/pages', 'Pages & sections'], ['/admin/c/services', 'Services'], ['/admin/c/service_categories', 'Service categories'],
-    ['/admin/c/projects', 'Portfolio'], ['/admin/media', 'Media library'], ['/admin/c/faqs', 'FAQs'], ['/admin/c/testimonials', 'Testimonials'], ['/admin/c/resources', 'Resources'],
-    ['/admin/settings', 'Site settings'], ['/admin/users', 'Users', user.role !== 'owner'], ['/admin/activity', 'Activity log'], ['/admin/backup', 'Backup & export', user.role !== 'owner']];
+    ['/admin/c/projects', 'Portfolio'], ['/admin/media', 'Media library'], ['/admin/c/faqs', 'FAQs'], ['/admin/c/testimonials', 'Testimonials'], ['/admin/settings', 'Site settings'], ['/admin/users', 'Users', user.role !== 'owner'], ['/admin/activity', 'Activity log'], ['/admin/backup', 'Backup & export', user.role !== 'owner']];
   return <div className="adm">
     <aside className={`adm-s ${menu ? 'open' : ''}`}><Link to="/admin" className="adm-brand"><img src={logoUrl} alt="" width="34" height="34" /><span>JR Dashboard</span></Link>
       <nav onClick={() => setMenu(false)}>{links.filter(l => !l[2]).map(([h, l]) => <NavLink key={h} to={h} end={h === '/admin'}>{l}{h === '/admin/orders' && fresh > 0 && <span className="nb">{fresh}</span>}</NavLink>)}</nav>
@@ -79,7 +78,8 @@ function Overview() {
     <div className="g2">
       <section className="card"><h2>Before launch — confirm with the business</h2><ul className="chkl">{d.checklist.map((c: any) => <li key={c.label} className={c.done ? 'ok' : ''}><span>{c.done ? '✓' : '!'}</span><Link to={c.link}>{c.label}</Link></li>)}</ul>
         <p className="am">Unverified items stay marked in the dashboard until you confirm them.</p></section>
-      <section className="card"><h2>Visitors — last 14 days</h2>{d.views.length ? <div className="bars">{d.views.map((v: any) => <div key={v.day} title={`${v.day}: ${v.v}`}><i style={{ height: `${v.v / max * 100}%` }} /><span>{v.day.slice(8)}</span></div>)}</div> : <p className="am">No page views recorded yet. Counts appear as visitors arrive (no cookies used).</p>}
+      <section className="card"><h2>Visitors — last 14 days</h2>{d.views.length ? <div className="bars">{Array.from({ length: 14 }, (_, k) => { const day = new Date(Date.now() - (13 - k) * 864e5).toISOString().slice(0, 10); const v = d.views.find((x: any) => x.day === day)?.v || 0;
+          return <div key={day} title={`${day}: ${v} views`}><b>{v || ''}</b><i style={{ height: `${v / max * 100}%` }} /><span>{day.slice(8)}</span></div>; })}</div> : <p className="am">No page views recorded yet. Counts appear as visitors arrive (no cookies used).</p>}
         {d.top.length > 0 && <table className="at sm"><tbody>{d.top.map((t: any) => <tr key={t.path}><td className="mono">{t.path}</td><td className="r">{t.v}</td></tr>)}</tbody></table>}</section>
       <section className="card"><h2>Needs follow-up</h2>{d.follow?.length ? <table className="at sm"><tbody>{d.follow.map((o: any) => <tr key={o.id}><td><Link to={`/admin/orders/${o.id}`} className="mono">{o.ref}</Link></td><td>{o.name}<br /><small className="am">{o.reason}</small></td><td><a className="abtn wa sm" target="_blank" rel="noreferrer" href={`https://wa.me/${String(o.phone).replace(/\D/g, '').replace(/^0/, '92')}?text=${encodeURIComponent(`Assalam o Alaikum ${o.name}, this is JR Scan Process about your order ${o.ref}. Just checking in — is there anything you need from us?`)}`}>Follow up</a></td></tr>)}</tbody></table> : <p className="am">All caught up — nothing waiting on you.</p>}</section>
       <section className="card"><h2>Latest orders</h2>{d.latest.length ? <table className="at sm"><tbody>{d.latest.map((o: any) => <tr key={o.id}><td><Link to={`/admin/orders/${o.id}`} className="mono">{o.ref}</Link></td><td>{o.name}</td><td><St s={o.status} /></td></tr>)}</tbody></table> : <p className="am">No orders yet.</p>}</section>
@@ -95,7 +95,22 @@ function Orders() {
   const q = sp.get('q') || '', status = sp.get('status') || '', kind = sp.get('kind') || '', page = +(sp.get('page') || 1);
   useEffect(() => { api(`/api/admin/orders?q=${encodeURIComponent(q)}&status=${encodeURIComponent(status)}&kind=${kind}&page=${page}`).then(setD); }, [q, status, kind, page]);
   const set = (k: string, v: string) => { const n = new URLSearchParams(sp); v ? n.set(k, v) : n.delete(k); if (k !== 'page') n.delete('page'); setSp(n); };
-  return <Page title="Orders & quotations" actions={<a className="abtn sec" href="/api/admin/orders.csv">Export CSV</a>}>
+  const [xl, setXl] = useState(false); const { t, show } = useToast();
+  const toExcel = async () => {
+    setXl(true);
+    try {
+      const [{ default: writeXlsxFile }, rows] = await Promise.all([import('write-excel-file/browser'), api<any[]>(`/api/admin/orders.rows?status=${encodeURIComponent(status)}`)]);
+      const T = (h: string, k: string, width = 16, type: any = String, format?: string) => ({ width, header: { value: h, fontWeight: 'bold', backgroundColor: '#F7963A' },
+        cell: (r: any) => { const v = r[k]; if (v == null || v === '') return { value: null };
+          return type === Number ? { value: Number(v), type: Number, format } : type === Date ? { value: new Date(String(v).replace(' ', 'T') + (String(v).length > 10 ? 'Z' : '')), type: Date, format: format || 'dd/mm/yyyy' } : { value: String(v), type: String }; } });
+      const columns = [T('Reference', 'ref', 18), T('Type', 'kind', 10), T('Status', 'status', 16), T('Received', 'created_at', 18, Date, 'dd/mm/yyyy hh:mm'),
+        T('Customer', 'name', 22), T('Company', 'company', 20), T('Phone', 'phone', 16), T('Email', 'email', 24), T('City', 'city', 12), T('Services', 'items', 40),
+        T('Quotation (PKR)', 'quote_amount', 15, Number, '#,##0'), T('Payment', 'payment_status', 12), T('Est. delivery', 'est_delivery', 14), T('Needed by', 'required_date', 14), T('Files', 'files', 7, Number), T('Message', 'message', 50)];
+      await (writeXlsxFile as any)(rows, { columns, sheet: 'Orders', stickyRowsCount: 1 }).toFile(`JR-orders-${status ? status.replace(/\s+/g, '-') + '-' : ''}${new Date().toISOString().slice(0, 10)}.xlsx`);
+      show(`${rows.length} orders exported to Excel`);
+    } catch (e: any) { show(e.message || 'Export failed'); } finally { setXl(false); }
+  };
+  return <Page title="Orders & quotations" actions={<><button className="abtn" onClick={toExcel} disabled={xl}>{xl ? 'Preparing…' : `⬇ Export to Excel${status ? ` (${status})` : ''}`}</button><a className="abtn sec" href="/api/admin/orders.csv">CSV</a></>}>
     <div className="fbar"><input className="ai" placeholder="Search reference, name, phone, company" defaultValue={q} onKeyDown={e => e.key === 'Enter' && set('q', (e.target as HTMLInputElement).value)} />
       <select className="ai" value={status} onChange={e => set('status', e.target.value)}><option value="">All statuses</option>{ORDER_STATUSES.map(s => <option key={s}>{s}</option>)}</select>
       <select className="ai" value={kind} onChange={e => set('kind', e.target.value)}><option value="">All types</option><option value="quote">Quotation</option><option value="order">Order</option><option value="contact">Contact message</option></select></div>
@@ -103,7 +118,7 @@ function Orders() {
       <div className="tw"><table className="at"><thead><tr><th>Reference</th><th>Type</th><th>Customer</th><th>Services</th><th>Needed by</th><th>Status</th><th>Received</th></tr></thead>
         <tbody>{d.rows.map((o: any) => <tr key={o.id}><td><Link className="mono" to={`/admin/orders/${o.id}`}>{o.ref}</Link></td><td>{o.kind}</td><td>{o.name}<br /><span className="am">{o.company || o.phone}</span></td><td>{o.services || '—'}</td><td>{o.required_date || '—'}</td><td><St s={o.status} /></td><td className="am">{fmt(o.created_at)}</td></tr>)}</tbody></table></div>
       <div className="pg">{page > 1 && <button className="ab" onClick={() => set('page', String(page - 1))}>← Previous</button>}<span className="am">{d.total} total · page {page}</span>{page * d.per < d.total && <button className="ab" onClick={() => set('page', String(page + 1))}>Next →</button>}</div></>}
-  </Page>;
+  {t && <div className="atoast">{t}</div>}</Page>;
 }
 function OrderDetail({ user }: { user: U }) {
   const { id } = useParams(); const [o, setO] = useState<any>(null); const [note, setNote] = useState(''); const [ed, setEd] = useState<any>({}); const { t, show } = useToast(); const [err, setErr] = useState('');
@@ -131,7 +146,7 @@ function OrderDetail({ user }: { user: U }) {
         <h3>History</h3><ul className="act">{o.events.map((e: any, i: number) => <li key={i}><St s={e.status} /><span className="am">{fmt(e.created_at)}</span></li>)}</ul></section>
       <section className="card wide"><h2>Items</h2><div className="tw"><table className="at"><thead><tr><th>Service</th><th>Qty</th><th>Size (mm)</th><th>Material</th><th>Finish</th><th>Specifications</th><th>Notes</th></tr></thead>
         <tbody>{o.items.map((it: any) => <tr key={it.id}><td>{it.service_title}</td><td>{it.quantity}</td><td>{it.width_mm && it.height_mm ? `${it.width_mm} × ${it.height_mm}` : '—'}</td><td>{it.material || '—'}</td><td>{it.finish || '—'}</td><td>{Object.entries(it.specs).map(([k, v]) => <div key={k}><span className="am">{k}:</span> {String(v)}</div>)}</td><td>{it.notes}</td></tr>)}</tbody></table></div></section>
-      <section className="card"><h2>Attachments</h2>{o.files.length ? <ul className="files">{o.files.map((f: any) => <li key={f.id}><a href={f.url}>{f.filename}</a><span className="am">{(f.size / 1048576).toFixed(2)} MB</span></li>)}</ul> : <p className="am">Artwork is exchanged through WhatsApp using the order reference.</p>}
+      <section className="card"><h2>Attachments</h2>{o.files.length ? <ul className="files">{o.files.map((f: any) => <li key={f.id}><a href={f.url}>{f.filename}</a><span className="am">{(f.size / 1048576).toFixed(2)} MB</span></li>)}</ul> : <p className="am">No files attached.</p>}
         <p className="am">Download links expire after 15 minutes and require you to be signed in. Files are never public.</p></section>
       <section className="card"><h2>Internal notes</h2>{!ro && <div className="af-col"><textarea className="ai" rows={3} value={note} onChange={e => setNote(e.target.value)} placeholder="Visible only to the team" /><button className="abtn sec" onClick={async () => { if (!note.trim()) return; await api(`/api/admin/orders/${id}/notes`, { method: 'POST', body: { body: note } }); setNote(''); load(); }}>Add note</button></div>}
         <ul className="act">{o.notes.map((n: any) => <li key={n.id}><b>{n.name}</b><p className="pre">{n.body}</p><span className="am">{fmt(n.created_at)}</span></li>)}</ul></section>
@@ -219,8 +234,7 @@ function PageBuilder({ user }: { user: U }) {
           {!ro && <div className="pb-add"><select className="ai" id="addsec" defaultValue=""><option value="" disabled>Add a section…</option>{SECTION_TYPES.filter(d => d.type !== 'hero3d' || key === 'home').map(d => <option key={d.type} value={d.type}>{d.label}</option>)}</select>
             <button className="ab" onClick={() => { const el = document.getElementById('addsec') as HTMLSelectElement; if (!el.value) return; upd([...secs, { id: `${el.value}-${Date.now().toString(36)}`, type: el.value, enabled: true, theme: 'light', anim: 'rise', data: {} }]); setSel(secs.length); el.value = ''; }}>Add</button></div>}</section>
         {s && def && <section className="card"><h2>Edit: {s.id === 'head' ? 'Page header' : def.label}</h2><fieldset disabled={ro} className="form one">
-          <div className="fg2"><label className="af"><span>Background</span><select className="ai" value={s.theme} onChange={e => upd(secs.map((y, j) => j === sel ? { ...y, theme: e.target.value } : y))}><option value="light">Ivory</option><option value="ivory">Paper white</option><option value="dark">Carbon black</option></select></label>
-            <label className="af"><span>Animation preset</span><select className="ai" value={s.anim} onChange={e => upd(secs.map((y, j) => j === sel ? { ...y, anim: e.target.value } : y))}><option value="rise">Rise</option><option value="fade">Fade</option><option value="mask">Mask reveal</option><option value="none">None</option></select></label></div>
+          
           {def.fields.map((f: Field) => <FieldInput key={f.key} f={f} value={s.data?.[f.key]} onChange={v => upd(secs.map((y, j) => j === sel ? { ...y, data: { ...y.data, [f.key]: v } } : y))} />)}</fieldset></section>}
         <section className="card"><h2>Revision history</h2>{p.revisions.length ? <ul className="act">{p.revisions.map((r: any) => <li key={r.id}><span>{fmt(r.created_at)} · {r.name || '—'}</span><span className="am">{r.note}</span>{!ro && <button className="ab" onClick={async () => { await api(`/api/admin/pages/${key}/restore/${r.id}`, { method: 'POST' }); show('Revision loaded into draft'); load(); setFrame(f => f + 1); }}>Restore to draft</button>}</li>)}</ul> : <p className="am">Each publish saves the previous version here.</p>}
           {p.draft && !ro && <button className="ab x" onClick={async () => { await api(`/api/admin/pages/${key}/draft`, { method: 'DELETE' }); load(); setFrame(f => f + 1); }}>Discard draft</button>}</section>
@@ -237,9 +251,8 @@ function Media({ user }: { user: U }) {
   const load = () => api(`/api/admin/media?q=${encodeURIComponent(q)}&folder=${folder}`).then(setD); useEffect(() => { load(); }, [q, folder]); // eslint-disable-line
   useEffect(() => { if (sel) api(`/api/admin/media/${sel.id}/usage`).then(setUsage); }, [sel?.id]); // eslint-disable-line
   const ro = user.role === 'viewer';
-  const [url, setUrl] = useState('');
-  const add = async () => { setErr(''); setBusy(1); try { await api('/api/admin/media',{method:'POST',body:{url,folder:folder||'general'}}); setUrl(''); load(); } catch(e:any) {setErr(e.message);} finally {setBusy(0);} };
-  return <Page title="Media library" sub="Public HTTPS image links used across the site." actions={!ro && <div className="row"><input className="ai" aria-label="HTTPS image URL" placeholder="https://…" value={url} onChange={e=>setUrl(e.target.value)} /><button className="abtn" disabled={!!busy||!url} onClick={add}>Add image URL</button></div>}>
+  const up = async (files: FileList | null) => { if (!files) return; setErr(''); for (const f of Array.from(files)) { setBusy(b => b + 1); const fd = new FormData(); fd.append('file', f); fd.append('folder', folder || 'general'); try { await upload('/api/admin/media', fd); } catch (e: any) { setErr(`${f.name}: ${e.message}`); } setBusy(b => b - 1); } load(); };
+  return <Page title="Media library" sub="Images, videos and documents used across the site." actions={!ro && <label className="abtn">{busy ? `Uploading ${busy}…` : 'Upload files'}<input type="file" multiple className="sr" accept="image/*,video/mp4,video/webm,application/pdf" onChange={e => { up(e.target.files); e.target.value = ''; }} /></label>}>
     <div className="fbar"><input className="ai" placeholder="Search filename or alt text" value={q} onChange={e => setQ(e.target.value)} /><select className="ai" value={folder} onChange={e => setFolder(e.target.value)}><option value="">All folders</option>{d?.folders.map((f: any) => <option key={f.folder} value={f.folder}>{f.folder} ({f.n})</option>)}</select></div>
     {err && <p className="aerr">{err}</p>}
     <div className="mlib">{d?.rows.map((m: any) => <button key={m.id} className={sel?.id === m.id ? 'on' : ''} onClick={() => setSel(m)}>{m.mime.startsWith('image/') ? <img src={mediaUrl(m.id)} alt={m.alt} loading="lazy" /> : <span className="fic">{m.mime.split('/')[1]}</span>}<span className="mn">{m.filename}</span>{m.demo ? <span className="dm">demo</span> : null}{!m.alt && m.mime.startsWith('image/') ? <span className="dm warn">no alt</span> : null}</button>)}</div>
@@ -250,7 +263,7 @@ function Media({ user }: { user: U }) {
         <label className="af"><span>Folder</span><input className="ai" value={sel.folder} onChange={e => setSel({ ...sel, folder: e.target.value })} /><small>Use “gallery” to show an image on the Gallery page.</small></label>
         <p className="am"><b>Used in:</b> {usage.length ? usage.join(', ') : 'not used anywhere'}</p>
         <div className="row"><button className="abtn" onClick={async () => { await api(`/api/admin/media/${sel.id}`, { method: 'PUT', body: { alt: sel.alt, folder: sel.folder } }); show('Saved'); load(); }}>Save</button>
-          <button className="abtn sec" onClick={async()=>{const url=window.prompt('New public HTTPS image URL'); if(!url)return; try {await api(`/api/admin/media/${sel.id}/replace`,{method:'POST',body:{url}}); show('Replaced'); load(); setSel(null);} catch(e:any){setErr(e.message);} }}>Replace image URL</button>
+          <label className="abtn sec">Replace file<input type="file" className="sr" onChange={async e => { const f = e.target.files?.[0]; if (!f) return; const fd = new FormData(); fd.append('file', f); try { await upload(`/api/admin/media/${sel.id}/replace`, fd); show('Replaced'); load(); setSel(null); } catch (x: any) { setErr(x.message); } }} /></label>
           <button className="abtn danger" onClick={async () => { if (!window.confirm(usage.length ? `This file is used in: ${usage.join(', ')}. Delete anyway?` : 'Delete this file?')) return; await api(`/api/admin/media/${sel.id}${usage.length ? '?force=1' : ''}`, { method: 'DELETE' }); setSel(null); load(); }}>Delete</button></div></fieldset></div></div>}
     {t && <div className="atoast">{t}</div>}
   </Page>;
@@ -275,7 +288,19 @@ function Settings({ user }: { user: U }) {
         <p className="am">Messages open in the customer’s WhatsApp; they are sent only when the customer presses send. Automatic sending needs the WhatsApp Business API (see DEPLOYMENT.md).</p></section>
       <section className="card"><h2>Business hours</h2>{(s.hours?.rows || []).map((r: any, i: number) => <div key={i} className="row"><input className="ai" value={r.days} onChange={e => set('hours', 'rows', s.hours.rows.map((x: any, j: number) => j === i ? { ...x, days: e.target.value } : x))} /><input className="ai" placeholder="e.g. 10:00 am – 8:00 pm" value={r.time} onChange={e => set('hours', 'rows', s.hours.rows.map((x: any, j: number) => j === i ? { ...x, time: e.target.value } : x))} /><button className="ab x" onClick={() => set('hours', 'rows', s.hours.rows.filter((_: any, j: number) => j !== i))}>×</button></div>)}
         <button className="ab" onClick={() => set('hours', 'rows', [...(s.hours?.rows || []), { days: '', time: '' }])}>+ Add row</button>{V('hours')}</section>
-      <section className="card"><h2>Social media</h2>{['facebook', 'instagram', 'linkedin', 'youtube'].map(k => T('social', k, k[0].toUpperCase() + k.slice(1), 'Full URL starting with https://'))}</section>
+      <section className="card wide"><h2>Google reviews</h2>
+        <p className="am">Customers tap <b>Write a Google review</b> on the website and Google's review box opens straight away — no extra steps. Fill in <b>one</b> of these:</p>
+        {T('reviews', 'write_url', 'Review link from Google', 'Google Business Profile → “Ask for reviews” / “Get more reviews” → copy the link (looks like https://g.page/r/…/review).', 'url')}
+        {T('reviews', 'place_id', 'or Google Place ID', 'Starts with “ChIJ…”. Find it with Google’s “Place ID Finder”.')}
+        {T('reviews', 'read_url', 'Link to read all reviews (optional)', 'Your Google Maps listing link.', 'url')}
+        <div className="af"><span>Review screenshots</span><MediaList value={s.reviews?.screenshots || []} onChange={v => set('reviews', 'screenshots', v)} /><small>Take a screenshot of a Google review, upload it here. They show in the “Google reviews” section on the home page.</small></div>
+      </section>
+      <section className="card wide"><h2>Urdu translations</h2>
+        <p className="am">The site has an اردو / EN button. Built-in text is already translated. Add or correct any line here: paste the exact English text on the left and its Urdu on the right.</p>
+        {Object.entries(s.translations || {}).map(([en, ur], i) => <div key={i} className="trow"><input className="ai" value={en} onChange={e => { const t = { ...(s.translations || {}) }; const val = t[en]; delete t[en]; t[e.target.value] = val; setS({ ...s, translations: t }); }} placeholder="English text" /><input className="ai" dir="rtl" value={String(ur)} onChange={e => setS({ ...s, translations: { ...(s.translations || {}), [en]: e.target.value } })} placeholder="اردو" /><button className="abtn sec sm" onClick={() => { const t = { ...(s.translations || {}) }; delete t[en]; setS({ ...s, translations: t }); }} aria-label="Remove">×</button></div>)}
+        <button className="abtn sec" onClick={() => setS({ ...s, translations: { ...(s.translations || {}), ['']: '' } })}>+ Add a translation</button>
+      </section>
+      <section className="card"><h2>Social media</h2>{['facebook', 'instagram', 'tiktok', 'youtube', 'linkedin', 'x'].map(k => T('social', k, ({ tiktok: 'TikTok', youtube: 'YouTube', linkedin: 'LinkedIn', x: 'X (Twitter)' } as any)[k] || k[0].toUpperCase() + k.slice(1), 'Full URL starting with https://'))}</section>
       <section className="card"><h2>Brand colours</h2><div className="fg2">{Object.entries(s.brand?.colors || {}).map(([k, v]) => <label key={k} className="af"><span>{k}</span><div className="row"><input type="color" value={String(v)} onChange={e => set('brand', 'colors', { ...s.brand.colors, [k]: e.target.value.toUpperCase() })} /><input className="ai mono" value={String(v)} onChange={e => set('brand', 'colors', { ...s.brand.colors, [k]: e.target.value })} /></div></label>)}</div>
         <p className="am">Typeface: Instrument Sans with IBM Plex Mono for technical labels (self-hosted, open licence). Changing typefaces requires a code change to keep pages fast.</p>
         <div className="af"><span>Logo (optional override)</span><MediaPick value={s.brand?.logo || null} onChange={v => set('brand', 'logo', v)} /></div></section>
@@ -291,7 +316,7 @@ function Settings({ user }: { user: U }) {
         <p className="am">WhatsApp message for each order status. Use {'{name} {ref} {amount} {quote_note} {date} {business}'}. The “WhatsApp customer” button on an order fills this in for you.</p>
         {Object.entries(s.automation?.templates || {}).map(([k, v]) => <label key={k} className="af"><span>{k}</span><textarea className="ai" rows={2} value={String(v)} onChange={e => set('automation', 'templates', { ...s.automation.templates, [k]: e.target.value })} /></label>)}
       </section>
-      <section className="card"><h2>Forms & security</h2>{T('forms', 'turnstile_site_key', 'Cloudflare Turnstile site key (optional)', 'Also set the TURNSTILE_SECRET secret. Leave empty to disable.')}</section>
+      <section className="card"><h2>Forms & security</h2>{T('forms', 'max_upload_mb', 'Maximum upload size shown to customers (MB)', 'The server limit is set with MAX_UPLOAD_MB.', 'number')}{T('forms', 'turnstile_site_key', 'Cloudflare Turnstile site key (optional)', 'Also set the TURNSTILE_SECRET secret. Leave empty to disable.')}</section>
     </fieldset>{t && <div className="atoast">{t}</div>}
   </Page>;
 }
@@ -323,7 +348,7 @@ function Activity() {
 function Backup() {
   const [err, setErr] = useState(''); const [ok, setOk] = useState('');
   return <Page title="Backup & export"><div className="g2">
-    <section className="card"><h2>Download a backup</h2><p className="am">Content, settings, pages and media records as JSON. Image URLs are included; external image files are not copied.</p><div className="row"><a className="abtn" href="/api/admin/backup">Download content backup</a><a className="abtn sec" href="/api/admin/backup?orders=1">Include orders</a></div><a className="ab" href="/api/admin/orders.csv">Orders as CSV (Excel)</a></section>
+    <section className="card"><h2>Download a backup</h2><p className="am">Content, settings, pages and media records as JSON. Uploaded files themselves live in R2 — see DEPLOYMENT.md for copying the bucket.</p><div className="row"><a className="abtn" href="/api/admin/backup">Download content backup</a><a className="abtn sec" href="/api/admin/backup?orders=1">Include orders</a></div><a className="ab" href="/api/admin/orders.csv">Orders as CSV (Excel)</a></section>
     <section className="card"><h2>Restore</h2><p className="am">Replaces all content and settings with the backup. Orders and users are not changed. A fresh backup is recommended first.</p>
       <label className="abtn danger">Choose backup file…<input type="file" accept="application/json" className="sr" onChange={async e => { const f = e.target.files?.[0]; if (!f) return; setErr(''); setOk(''); if (!window.confirm('Replace all website content with this backup?')) return; try { const r = await api('/api/admin/restore', { method: 'POST', body: JSON.parse(await f.text()) }); setOk(`Restored (${r.statements} records).`); } catch (x: any) { setErr(x.message || 'Restore failed'); } }} /></label>
       {err && <p className="aerr">{err}</p>}{ok && <p className="aok">{ok}</p>}</section></div></Page>;

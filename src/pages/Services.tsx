@@ -34,20 +34,17 @@ export function ServicesPage() {
 
 export function ServiceDetail() {
   const { slug } = useParams(); const { data: s, error } = useFetch<any>(`/api/public/services/${slug}`);
-  const { addItem, wa } = useStore(); const [added, setAdded] = useState(false);
+  const { wa } = useStore();
   useSeo(s ? (s.seo_title || `${s.title} — JR Scan Process`) : undefined, s?.seo_description || s?.summary); useReveal(s);
   if (error?.status === 404) return <NotFound />;
   if (!s) return <div className="phd"><div className="wrap"><Loading /></div></div>;
   const waUrl = wa(`Assalam o Alaikum JR Scan Process, I would like to ask about ${s.title}.`);
-  const add = () => { addItem({ service: s.slug, title: s.title, quantity: 1, specs: {} }); setAdded(true); };
   return <>
     <header className="sd-hero dark">
       <div className="wrap"><Crumbs dark items={[['Services', '/services'], [s.title]]} />
         <div className="grid"><div className="c1-7"><Lines as="h1" text={s.title} className="t-hero" /></div>
           <div className="c8-12 sd-r"><p className="lead rv">{s.summary}</p>
-            <div className="sd-act rv"><Btn to={`/request-quote?service=${s.slug}`} variant="light" magnetic>Request quotation <Arrow /></Btn>{waUrl && <Btn href={waUrl} variant="ghost"><WaIcon /> Ask on WhatsApp</Btn>}</div>
-            <button className="link sd-add" onClick={add} disabled={added}>{added ? 'Added to your project ✓' : '+ Add to project basket'}</button>
-            {added && <Link to="/request-quote" className="link">Review project <Arrow /></Link>}
+            <div className="sd-act rv"><Btn to={`/order?service=${s.slug}`} variant="light" magnetic>Order this service <Arrow /></Btn>{waUrl && <Btn href={waUrl} variant="ghost"><WaIcon /> Ask on WhatsApp</Btn>}</div>
           </div></div>
       </div>
       <div className="sd-img rv-mask"><Img id={s.hero_media_id} alt={`${s.title} — illustrative image`} eager ratio="ratio-169" /></div>
@@ -67,7 +64,7 @@ export function ServiceDetail() {
     {s.projects.length > 0 && <section className="sec tight paper"><div className="wrap"><p className="eyebrow rv">Related projects</p><div className="rel-p">{s.projects.map((p: any) => <Link key={p.slug} to={`/portfolio/${p.slug}`} className="rv"><Img id={p.cover_media_id} alt={p.title} ratio="ratio-43" /><span className="t-3">{p.title}</span>{p.demo ? <DemoNote>Demonstration</DemoNote> : null}</Link>)}</div></div></section>}
     {s.faqs.length > 0 && <section className="sec ivory"><div className="wrap grid"><div className="c1-5"><p className="eyebrow rv">Questions</p><Lines text={`About ${s.title.toLowerCase()}`} className="t-2" /></div><div className="c6-12"><Accordion items={s.faqs} /></div></div></section>}
     <section className="sec dark"><div className="wrap grid">
-      <div className="c1-6"><Lines text="Ready to start?" className="t-1" /><div className="sd-act rv" style={{ marginTop: '2rem' }}><Btn to={`/request-quote?service=${s.slug}`} variant="light">Request quotation <Arrow /></Btn><Btn to={`/order?service=${s.slug}`} variant="ghost">Place an order</Btn></div></div>
+      <div className="c1-6"><Lines text="Ready to start?" className="t-1" /><div className="sd-act rv" style={{ marginTop: '2rem' }}><Btn to={`/order?service=${s.slug}`} variant="light">Order this service <Arrow /></Btn><Btn to={`/order?service=${s.slug}`} variant="ghost">Place an order</Btn></div></div>
       {s.relatedServices.length > 0 && <div className="c8-12"><p className="eyebrow">Related services</p><ul className="rel-s">{s.relatedServices.map((r: any) => <li key={r.slug}><Link to={`/services/${r.slug}`}><span>{r.title}</span><Arrow /></Link></li>)}</ul></div>}
     </div></section>
   </>;

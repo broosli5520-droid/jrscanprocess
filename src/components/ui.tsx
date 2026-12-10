@@ -37,10 +37,14 @@ export function Btn({ to, href, children, variant = '', onClick, type = 'button'
   return magnetic ? <Magnetic>{el}</Magnetic> : el;
 }
 
+export const sized = (u: string, w: number) => /images\.unsplash\.com/.test(u) ? u.replace(/([?&])w=\d+/, `$1w=${w}`) : u.startsWith('/media/') ? `${u}?w=${w}` : u;
 export function Img({ id, src, alt, className = '', sizes, eager, ratio }: { id?: number | null; src?: string; alt: string; className?: string; sizes?: string; eager?: boolean; ratio?: string }) {
   const [ok, setOk] = useState(true); const u = src || mediaUrl(id);
   if (!u || !ok) return <div className={`media-frame ${ratio || ''} ${className} ph`} aria-hidden="true"><img className="ph-logo" src={logoUrl} alt="" /></div>;
-  return <div className={`media-frame ${ratio || ''} ${className}`}><img src={u} alt={alt} loading={eager ? 'eager' : 'lazy'} decoding="async" sizes={sizes} onError={() => setOk(false)} /></div>;
+  // speed: phones download a small copy, big screens a large one
+  const at = (w: number) => (sized(u, w) !== u || /images\.unsplash\.com/.test(u) ? sized(u, w) : '');
+  const srcSet = at(600) ? `${at(600)} 600w, ${at(1000)} 1000w, ${at(1600)} 1600w` : undefined;
+  return <div className={`media-frame ${ratio || ''} ${className}`}><img src={srcSet ? at(1000) : u} srcSet={srcSet} sizes={sizes || '(max-width: 760px) 100vw, 50vw'} alt={alt} loading={eager ? 'eager' : 'lazy'} decoding="async" onError={() => setOk(false)} /></div>;
 }
 
 export function Crumbs({ items, dark }: { items: [string, string?][]; dark?: boolean }) {

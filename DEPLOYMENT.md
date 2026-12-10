@@ -42,3 +42,6 @@ Use HTTP only for local testing; production cookies remain secure. Run the Playw
 
 ## Backup and SEO
 Export D1 with `npx wrangler d1 export jr_db --remote --output=backup.sql`. Admin JSON backups contain content and image links, not external image bytes. Existing legacy binary files are not migrated; if an older installation has any, preserve them separately before switching. Submit `/sitemap.xml` to Search Console after setting the final domain. Keep business details verified.
+
+## Existing Pages deployment
+See START-HERE.md for the Pages Functions bridge and migration instructions. Preserve the existing real D1 ID. The Worker remains the backend; Pages uses the same-origin bridge. The Pages project uses build output `dist` and the `functions` directory at repository root.

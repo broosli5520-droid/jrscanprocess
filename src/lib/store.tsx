@@ -12,9 +12,9 @@ const KEY = 'jr_basket_v1';
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [boot, setBoot] = useState<Boot | null>(null);
   const [basket, setB] = useState<BasketItem[]>(() => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } });
-  useEffect(() => { api<Boot>('/api/public/bootstrap').then(setBoot).catch(() => setBoot({ settings: {}, services: [], categories: [] })); }, []);
+  useEffect(() => { api<Boot>('/api/public/bootstrap').then(b => { if (!b || !b.settings || !Array.isArray(b.services) || !Array.isArray(b.categories)) throw new Error('Invalid bootstrap response'); setBoot(b); }).catch(() => setBoot({ settings: {}, services: [], categories: [] })); }, []);
   useEffect(() => { // apply brand colours from the dashboard
-    const c = boot?.settings.brand?.colors; if (!c) return; const r = document.documentElement.style;
+    const c = boot?.settings?.brand?.colors; if (!c) return; const r = document.documentElement.style;
     for (const k of ['accent', 'sky']) { const v = (c as any)[k]; if (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) r.setProperty(`--${k}`, v); } // only brand accents are editable; base colours belong to the theme
   }, [boot]);
   const v = useMemo<Store>(() => {
@@ -22,7 +22,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return {
       boot, basket, setBasket,
       addItem: i => setBasket([...basket, { ...i, uid: Math.random().toString(36).slice(2, 9) }]),
-      wa: (text?: string) => { const n = String(boot?.settings.whatsapp?.number || '').replace(/\D/g, ''); if (!n) return null; return `https://wa.me/${n}${text ? `?text=${encodeURIComponent(text)}` : ''}`; },
+      wa: (text?: string) => { const n = String(boot?.settings?.whatsapp?.number || '').replace(/\D/g, ''); if (!n) return null; return `https://wa.me/${n}${text ? `?text=${encodeURIComponent(text)}` : ''}`; },
     };
   }, [boot, basket]);
   return <Ctx.Provider value={v}>{children}</Ctx.Provider>;

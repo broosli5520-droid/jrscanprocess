@@ -19,7 +19,7 @@ function Head({ d, right }: { d: any; right?: React.ReactNode }) {
 
 /* Hero: big liquid-glass wordmark, the client's own photo (set in the dashboard) behind it, and a glass "dock" of services. */
 function Hero({ d }: { s: Section; d: any }) {
-  const { boot } = useStore(); const svcs = (boot?.services || []).slice(0, 5); const name = boot?.settings.business?.name || 'JR Scan Process';
+  const { boot } = useStore(); const svcs = (boot?.services || []).slice(0, 5); const name = boot?.settings?.business?.name || 'JR Scan Process';
   return <section className="hero wrap">
     <div className={`hero-stage ${d.media ? 'has-img' : ''}`}>
       {d.media ? <img className="hero-img" src={mediaUrl(d.media)} alt="" fetchPriority="high" /> : <div className="hero-art" aria-hidden="true"><i /><i /><i /><i /></div>}
@@ -96,7 +96,7 @@ function Faq({ d }: { s: Section; d: any }) {
 }
 
 function Inquiry({ d }: { s: Section; d: any }) {
-  const { wa, boot } = useStore(); const w = wa(boot?.settings.whatsapp?.greeting);
+  const { wa, boot } = useStore(); const w = wa(boot?.settings?.whatsapp?.greeting);
   return <section className="sec wrap"><div className="cta glass rim rv">
     <div><h2 className="t-2">{d.title}</h2><p className="lead">{d.text}</p></div>
     <div className="row-btns"><Btn to="/order">{d.cta || 'Order now'} <Arrow /></Btn>{w && <Btn href={w} variant="wa"><WaIcon /> WhatsApp</Btn>}</div>

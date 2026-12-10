@@ -22,6 +22,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   const ct = r.headers.get('content-type') || '';
   const data = ct.includes('json') ? await r.json() : await r.text();
   if (!r.ok) throw new ApiError(r.status, (data && data.error) || `Request failed (${r.status})`, data?.fields);
+  if (!ct.includes('json')) throw new ApiError(502, 'The website API returned an unexpected response. Please try again.');
   return data as T;
 }
 /* Upload with progress (fetch has no upload progress). */

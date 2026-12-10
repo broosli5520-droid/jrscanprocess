@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {onRequest} from '../functions/[[path]].js';
+let seen;
+const env={BACKEND:{fetch:async req=>{seen=req;return new Response('{"ok":true}',{headers:{'content-type':'application/json','set-cookie':'jr_s=test; Secure; HttpOnly; Path=/; SameSite=Strict'}})}}};
+let r=await onRequest({request:new Request('https://jrscanprocess.pages.dev/api/auth/login',{method:'POST',body:'{"email":"test"}',headers:{'content-type':'application/json','x-csrf':'abc','cookie':'jr_s=old'}}),env});
+assert.equal(seen.url,'https://jrscanprocess.broosli5520.workers.dev/api/auth/login');assert.equal(seen.method,'POST');assert.equal(await seen.text(),'{"email":"test"}');assert.equal(seen.headers.get('x-csrf'),'abc');assert.equal(seen.headers.get('cookie'),'jr_s=old');assert.match(r.headers.get('set-cookie'),/HttpOnly/);assert.equal(r.headers.get('cache-control'),'no-store');
+r=await onRequest({request:new Request('https://jrscanprocess.pages.dev/api/public/bootstrap?x=1'),env});assert.equal(seen.url,'https://jrscanprocess.broosli5520.workers.dev/api/public/bootstrap?x=1');assert.equal(r.status,200);
+r=await onRequest({request:new Request('https://jrscanprocess.pages.dev/media/1'),env:{BACKEND:{fetch:async()=>new Response(null,{status:302,headers:{location:'https://images.example.com/a.jpg'}})}}});assert.equal(r.headers.get('location'),'https://images.example.com/a.jpg');
+r=await onRequest({request:new Request('https://jrscanprocess.pages.dev/api/public/bootstrap'),env:{BACKEND:{fetch:async()=>{throw Error('offline')}}}});assert.equal(r.status,502);
+console.log('Pages bridge: POST, cookies, CSRF, query, media redirect, error handling passed');

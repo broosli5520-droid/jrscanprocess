@@ -60,10 +60,10 @@ export function ProjectFormPage({ kind }: { kind: 'quote' | 'order' }) {
   const [picked, setPicked] = useState<string[]>(() => Array.from(new Set([...(sp.get('service') ? sp.get('service')!.split(',').filter(Boolean) : []), ...basket.map(b => b.service)])));
   const [f, setF] = useState({ details: sp.get('details') || '', name: '', phone: '', city: '', website: '' });
   const [err, setErr] = useState<Record<string, string>>({}); const [busy, setBusy] = useState(false); const [done, setDone] = useState<any>(null); const [formErr, setFormErr] = useState('');
-  const ts = useTurnstile(boot?.settings.forms?.turnstile_site_key);
+  const ts = useTurnstile(boot?.settings?.forms?.turnstile_site_key);
   const toggle = (slug: string) => setPicked(p => p.includes(slug) ? p.filter(x => x !== slug) : [...p, slug]);
   const titleOf = (slug: string) => services.find(x => x.slug === slug)?.title || slug;
-  const buildMsg = (r: any) => [`Assalam o Alaikum ${boot?.settings.business?.name || 'JR Scan Process'},`, `New ${kind === 'quote' ? 'quotation request' : 'order'}: ${r.ref}`, '',
+  const buildMsg = (r: any) => [`Assalam o Alaikum ${boot?.settings?.business?.name || 'JR Scan Process'},`, `New ${kind === 'quote' ? 'quotation request' : 'order'}: ${r.ref}`, '',
     `Services: ${picked.map(titleOf).join(', ')}`, f.details ? `Details: ${f.details}` : '', '', `Name: ${f.name}`, `Phone: ${f.phone}`, f.city ? `City: ${f.city}` : '',
     'I will attach my artwork directly in this WhatsApp chat.'].filter((l, i, a) => l || a[i - 1]).join('\n');
   const submit = async (e: React.FormEvent) => {
@@ -77,7 +77,7 @@ export function ProjectFormPage({ kind }: { kind: 'quote' | 'order' }) {
     try {
       const r = await api('/api/public/orders', { method: 'POST', body: { kind, simple: true, items: picked.map(sv => ({ service: sv, quantity: 1, notes: f.details })), contact: { name: f.name, phone: f.phone, city: f.city }, message: f.details, website: f.website, turnstile: ts.token } });
       const msg = buildMsg(r); const url = wa(msg); setDone({ ...r, msg, url }); setBasket([]); scrollTo(0, 0);
-      if (url && boot?.settings.automation?.open_whatsapp_after_order !== false) setTimeout(() => { location.href = url; }, 900); // automation: open WhatsApp with the order typed in
+      if (url && boot?.settings?.automation?.open_whatsapp_after_order !== false) setTimeout(() => { location.href = url; }, 900); // automation: open WhatsApp with the order typed in
     } catch (x) { const a = x as ApiError; setFormErr(a.message); if (a.fields) setErr(a.fields); } finally { setBusy(false); }
   };
 

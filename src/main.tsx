@@ -8,18 +8,20 @@ import Layout from './components/Layout';
 import Home from './pages/Home';
 import { Loading } from './components/ui';
 
-const S = lazy(() => import('./pages/Services').then(m => ({ default: m.ServicesPage })));
-const SD = lazy(() => import('./pages/Services').then(m => ({ default: m.ServiceDetail })));
-const P = lazy(() => import('./pages/Portfolio').then(m => ({ default: m.PortfolioPage })));
-const PD = lazy(() => import('./pages/Portfolio').then(m => ({ default: m.ProjectDetail })));
-const About = lazy(() => import('./pages/Info').then(m => ({ default: m.AboutPage })));
-const Faq = lazy(() => import('./pages/Info').then(m => ({ default: m.FaqPage })));
-const Legal = lazy(() => import('./pages/Info').then(m => ({ default: m.LegalPage })));
-const Form = lazy(() => import('./pages/Forms').then(m => ({ default: m.ProjectFormPage })));
-const Track = lazy(() => import('./pages/Forms').then(m => ({ default: m.TrackPage })));
-const Contact = lazy(() => import('./pages/Forms').then(m => ({ default: m.ContactPage })));
-const NotFound = lazy(() => import('./pages/NotFound'));
-const Admin = lazy(() => import('./admin/AdminApp'));
+const load = <T,>(f: () => Promise<T>) => f().catch(e => { try { if (!sessionStorage.getItem('jr_reloaded')) { sessionStorage.setItem('jr_reloaded', '1'); location.reload(); return new Promise<T>(() => {}); } } catch { /* ignore */ } throw e; });
+window.addEventListener('load', () => setTimeout(() => { try { sessionStorage.removeItem('jr_reloaded'); } catch { /* ignore */ } }, 4000));
+const S = lazy(() => load(() => import('./pages/Services').then(m => ({ default: m.ServicesPage }))));
+const SD = lazy(() => load(() => import('./pages/Services').then(m => ({ default: m.ServiceDetail }))));
+const P = lazy(() => load(() => import('./pages/Portfolio').then(m => ({ default: m.PortfolioPage }))));
+const PD = lazy(() => load(() => import('./pages/Portfolio').then(m => ({ default: m.ProjectDetail }))));
+const About = lazy(() => load(() => import('./pages/Info').then(m => ({ default: m.AboutPage }))));
+const Faq = lazy(() => load(() => import('./pages/Info').then(m => ({ default: m.FaqPage }))));
+const Legal = lazy(() => load(() => import('./pages/Info').then(m => ({ default: m.LegalPage }))));
+const Form = lazy(() => load(() => import('./pages/Forms').then(m => ({ default: m.ProjectFormPage }))));
+const Track = lazy(() => load(() => import('./pages/Forms').then(m => ({ default: m.TrackPage }))));
+const Contact = lazy(() => load(() => import('./pages/Forms').then(m => ({ default: m.ContactPage }))));
+const NotFound = lazy(() => load(() => import('./pages/NotFound')));
+const Admin = lazy(() => load(() => import('./admin/AdminApp')));
 
 const ToOrder = () => { const l = useLocation(); return <Navigate to={'/order' + l.search} replace />; };
 

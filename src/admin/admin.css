@@ -1,3 +1,22 @@
+/* Dashboard colours are its own: never the public site's theme (dark/light) or language (RTL). */
+html.is-admin, html.is-admin[data-theme] {
+  --ink: #16181D; --mut: #5B6270; --mut-2: #8A909B; --canvas: #F3F2EF; --line: rgba(20, 22, 29, .12);
+  --on-dark: #F4F5F7; --line-dark: rgba(255, 255, 255, .12); --accent: #F7963A;
+  --mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  color-scheme: light; direction: ltr; background: #F3F2EF;
+}
+html.is-admin body { background: #F3F2EF; color: #16181D; font-family: 'Instrument Sans Variable', system-ui, sans-serif; line-height: 1.5; }
+html.is-admin .bg, html.is-admin .tabbar, html.is-admin .fab { display: none !important; }
+html.is-admin :where(input, select, textarea, button) { color: inherit; font: inherit; }
+html.is-admin .ai, html.is-admin :where(.adm, .adm-auth) :where(input, select, textarea) { background: #fff; color: #16181D; border: 1px solid rgba(20,22,29,.18); }
+html.is-admin .ai::placeholder { color: #8A909B; }
+html.is-admin .adm-auth h1, html.is-admin .adm-c h1, html.is-admin .adm-c h2 { color: #16181D; }
+html.is-admin .abtn { background: #16181D; color: #fff; }
+html.is-admin .abtn.sec { background: #fff; color: #16181D; border: 1px solid rgba(20,22,29,.18); }
+html.is-admin .abtn.danger { background: #B3261E; color: #fff; }
+html.is-admin .abtn.wa { background: #1E9E57; color: #fff; }
+html.is-admin .abtn:disabled { opacity: .55; }
+html.is-admin .adm-s { background: #16181D; color: #F4F5F7; }
 /* Admin: calm, dense, practical. Shares the type system with the site. */
 .adm { display: grid; grid-template-columns: 260px minmax(0, 1fr); min-height: 100vh; background: #F3F2EF; color: var(--ink); font-size: .94rem; }
 .adm-s { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--ink); color: var(--on-dark); display: flex; flex-direction: column; padding: 1.25rem 1rem; gap: 1.25rem; }

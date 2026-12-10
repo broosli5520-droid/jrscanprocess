@@ -14,6 +14,10 @@ export default function AdminApp() {
   const [st, setSt] = useState<{ setupNeeded: boolean; user: U | null } | null>(null);
   const load = useCallback(() => api('/api/auth/status').then(r => { setCsrf(r.csrf); setSt(r); }), []);
   useEffect(() => { load(); document.title = 'Dashboard — JR Scan Process'; }, [load]);
+  useEffect(() => { // the dashboard always uses its own light colours, left-to-right, in English
+    const h = document.documentElement; h.classList.add('is-admin'); const dir = h.dir; h.dir = 'ltr';
+    return () => { h.classList.remove('is-admin'); h.dir = dir; };
+  }, []);
   if (!st) return <div className="adm-c"><p>Loading…</p></div>;
   if (st.setupNeeded) return <Setup onDone={load} />;
   if (!st.user) return <Login onDone={load} />;

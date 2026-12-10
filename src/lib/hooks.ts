@@ -8,7 +8,7 @@ export const prefersReduced = () => typeof matchMedia !== 'undefined' && matchMe
 export function startReveal(root: HTMLElement) {
   const reduce = prefersReduced() || !('IntersectionObserver' in window);
   const SEL = '.rv:not(.in), .rv-mask:not(.in), .lm:not(.in)'; const seen = new WeakSet<Element>();
-  const io = reduce ? null : new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io!.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px', threshold: 0.01 });
+  const io = reduce ? null : new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io!.unobserve(e.target); } }), { rootMargin: '100px 0px 100px 0px', threshold: 0.01 });
   const scan = () => root.querySelectorAll<HTMLElement>(SEL).forEach(el => { if (reduce) el.classList.add('in'); else if (!seen.has(el)) { seen.add(el); io!.observe(el); } });
   scan(); const mo = new MutationObserver(scan); mo.observe(root, { childList: true, subtree: true });
   return () => { mo.disconnect(); io?.disconnect(); };

@@ -97,6 +97,7 @@ app.get('/sitemap.xml', async c => {
 /* ---------------- SPA with server-injected metadata ---------------- */
 app.get('*', async c => {
   const url = new URL(c.req.url);
+  if (url.hostname === 'jrscanprocess.broosli5520.workers.dev') return c.redirect('https://jrscanprocess.pages.dev' + url.pathname + url.search, 302);
   if (/\.[a-z0-9]{2,5}$/i.test(url.pathname)) return c.env.ASSETS.fetch(c.req.raw);
   const shell = await c.env.ASSETS.fetch(new Request(new URL('/', url))); // asset server maps / to index.html
   const meta = await seoFor({ ...c.env, SITE_URL: c.env.SITE_URL || url.origin }, url.pathname).catch(() => null);

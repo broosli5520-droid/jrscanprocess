@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useStore } from '../lib/store';
 import { WaIcon, Arrow } from './ui';
-import { prefersReduced, startReveal } from '../lib/hooks';
+import { startReveal } from '../lib/hooks';
 import { api, mediaUrl } from '../lib/api';
 import logoUrl from '../assets/logo.webp';
 
@@ -19,20 +19,15 @@ function ThemeToggle() {
 export default function Layout({ children }: { children: ReactNode }) {
   const loc = useLocation(); const { boot, wa, basket } = useStore();
   const [open, setOpen] = useState(false); const [scrolled, setScrolled] = useState(false); const lenis = useRef<any>(null);
-  const s = boot?.settings || {}; const nav = s.nav?.main || []; const cta = s.nav?.cta || { label: 'Order now', href: '/order' };
+  const s = boot?.settings || {}; const nav = (s.nav?.main || [{label:'Home',href:'/'},{label:'Services',href:'/services'},{label:'About',href:'/about'},{label:'Contact',href:'/contact'},{label:'Track order',href:'/track-order'}]).filter((n: any) => !['/portfolio','/work'].includes(n.href) && String(n.label).toLowerCase() !== 'work'); const cta = s.nav?.cta || { label: 'Order now', href: '/order' };
   const logo = s.brand?.logo ? mediaUrl(s.brand.logo) : logoUrl;
 
   useEffect(() => startReveal(document.body), []);
-  useEffect(() => { // gentle smooth scrolling on desktop
-    if (prefersReduced() || matchMedia('(pointer: coarse)').matches) return; let raf = 0, l: any;
-    import('lenis').then(({ default: Lenis }) => { l = new Lenis({ duration: 1 }); lenis.current = l; const f = (t: number) => { l.raf(t); raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); });
-    return () => { cancelAnimationFrame(raf); l?.destroy(); };
-  }, []);
   useEffect(() => { const f = () => setScrolled(scrollY > 12); f(); addEventListener('scroll', f, { passive: true }); return () => removeEventListener('scroll', f); }, []);
   useEffect(() => {
     setOpen(false);
     if (!loc.hash) { const top = () => { lenis.current?.scrollTo(0, { immediate: true, force: true }); scrollTo(0, 0); }; top(); setTimeout(top, 60); }
-    api('/api/public/pv', { method: 'POST', body: { path: loc.pathname } }).catch(() => {});
+    const timer = setTimeout(() => { api('/api/public/pv', { method: 'POST', body: { path: loc.pathname } }).catch(() => {}); }, 1200); return () => clearTimeout(timer);
   }, [loc.pathname]); // eslint-disable-line
   useEffect(() => { document.body.style.overflow = open ? 'hidden' : ''; if (open) lenis.current?.stop(); else lenis.current?.start(); }, [open]);
 
@@ -75,6 +70,15 @@ export default function Layout({ children }: { children: ReactNode }) {
       </div>
       <div className="ft-bot"><span>© {new Date().getFullYear()} {s.business?.name || 'JR Scan Process'}. All rights reserved.</span><span className="ft-r"><Link to="/faq">FAQ</Link><Link to="/privacy-policy">Privacy</Link><Link to="/terms">Terms</Link></span></div>
     </footer>
+    <nav className="mobile-dock glass rim" aria-label="Mobile navigation">
+      {[
+        ['Home','/','M3 10 12 3l9 7v11h-6v-7H9v7H3z'],
+        ['Services','/services','M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z'],
+        ['Order','/order','M4 7h16l-1 14H5z M8 7V5a4 4 0 0 1 8 0v2'],
+        ['About','/about','M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 11v6 M12 7v.1'],
+        ['Contact','/contact','M4 4h16v13H9l-5 4z M8 9h8 M8 13h5']
+      ].map(([label,href,path]) => <NavLink key={href} to={href} end={href === '/'} className={href === '/order' ? 'dock-order' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path}/></svg><span>{label}</span></NavLink>)}
+    </nav>
     {waUrl && <a className="fab" href={waUrl} target="_blank" rel="noopener noreferrer" aria-label="Chat on WhatsApp"><WaIcon /></a>}
   </>;
 }

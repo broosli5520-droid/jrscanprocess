@@ -62,6 +62,7 @@ export default function Layout({ children }: { children: ReactNode }) {
 
   const waUrl = wa(s.whatsapp?.greeting);
   return <>
+    <div className="scroll-bar" aria-hidden="true" />
     <div className="bg" aria-hidden="true"><i /><i /><i /></div>
     <a className="skip" href="#main">Skip to content</a>
     <header className={`hd ${scrolled ? 'sc' : ''}`}>

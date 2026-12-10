@@ -162,24 +162,27 @@ export function ContactPage() {
     try { setOk(await api('/api/public/orders', { method: 'POST', body: { kind: 'contact', contact: f, message: (f.topic ? `[${f.topic}] ` : '') + f.message, items: [], website: f.website, turnstile: ts.token } })); }
     catch (x: any) { setErr(x.fields || {}); setFe(x.message); } finally { setBusy(false); } };
   const rows = s.hours?.rows || [];
+  const tel = c.phone ? `tel:${String(c.phone).replace(/\s/g, '')}` : '';
   return <><PageHead head={head} crumbs={[['Contact']]} />
-    <section className="sec tight ivory"><div className="wrap ct-grid">
-      {waUrl ? <a className="ct-c big" href={waUrl} target="_blank" rel="noopener noreferrer"><span className="label">WhatsApp</span><span className="t-2">{s.whatsapp?.number ? `+${s.whatsapp.number}` : ''}</span><span className="link">Start a chat <Arrow /></span></a>
-        : <div className="ct-c big"><span className="label">WhatsApp</span><span className="t-3 mut">Number to be confirmed</span></div>}
-      <div className="ct-c"><span className="label">Phone</span>{c.phone ? <a className="t-3" href={`tel:${c.phone.replace(/\s/g, '')}`}>{c.phone}</a> : <span className="mut">To be confirmed</span>}</div>
-      <div className="ct-c"><span className="label">Email</span>{c.email ? <a className="t-3" href={`mailto:${c.email}`}>{c.email}</a> : <span className="mut">To be confirmed</span>}</div>
-      <div className="ct-c"><span className="label">Studio</span><span>{c.address || <span className="mut">Address to be confirmed</span>}</span>{c.map_url && <a className="link" href={c.map_url} target="_blank" rel="noopener noreferrer">Get directions <Arrow /></a>}</div>
-      <div className="ct-c"><span className="label">Hours</span>{rows.map((r: any) => <span key={r.days}>{r.days}{r.time ? ` · ${r.time}` : ''}</span>)}</div>
-    </div>
-    {c.map_embed && /^https:\/\/www\.google\.com\/maps\/embed\?/.test(c.map_embed) && <div className="wrap"><div className="map ratio-169"><iframe src={c.map_embed} title="Map to JR Scan Process" loading="lazy" referrerPolicy="no-referrer-when-downgrade" /></div></div>}
-    </section>
-    <section className="sec ivory"><div className="wrap grid"><div className="c1-5"><p className="eyebrow">Message</p><h2 className="t-2">Send a question.</h2><p className="lead">For a full job with files, use the <Link to="/request-quote">quotation form</Link>.</p></div>
-      <div className="c6-12">{ok ? <div className="trk-r"><p className="label">Received · {ok.ref}</p><h3 className="t-2">Thank you. The studio will reply soon.</h3></div> :
+    <section className="wrap ctx">
+      <div className="ctx-cards">
+        {waUrl && <a className="ctx-c ctx-wa glass rim" href={waUrl} target="_blank" rel="noopener noreferrer"><WaIcon /><span className="label">WhatsApp</span><b>Chat with the studio</b><span className="mut">{s.whatsapp?.number ? `+${s.whatsapp.number}` : ''}</span></a>}
+        {c.phone && <a className="ctx-c glass rim" href={tel}><span className="ctx-i">☎</span><span className="label">Phone</span><b>{c.phone}</b><span className="mut">Tap to call</span></a>}
+        {c.email && <a className="ctx-c glass rim" href={`mailto:${c.email}`}><span className="ctx-i">✉</span><span className="label">Email</span><b className="ctx-em">{c.email}</b><span className="mut">We reply within a day</span></a>}
+        <a className="ctx-c glass rim" href={c.map_url || '#'} target="_blank" rel="noopener noreferrer"><span className="ctx-i">⌖</span><span className="label">Studio</span><b>{c.address || `${s.business?.city || 'Lahore'}, Pakistan`}</b><span className="mut">{c.map_url ? 'Get directions ↗' : ''}</span></a>
+        {s.hours?.verified && rows.length > 0 && <div className="ctx-c glass rim"><span className="ctx-i">◷</span><span className="label">Hours</span>{rows.map((r: any) => <span key={r.days}>{r.days}{r.time ? ` · ${r.time}` : ''}</span>)}</div>}
+      </div>
+      {c.map_embed && /^https:\/\/www\.google\.com\/maps\/embed\?/.test(c.map_embed) && <div className="map ctx-map glass"><iframe src={c.map_embed} title="Map to JR Scan Process" loading="lazy" referrerPolicy="no-referrer-when-downgrade" /></div>}
+      <div className="ctx-form glass rim">
+        <div className="ctx-fh"><p className="eyebrow">Message</p><h2 className="t-2">Send a question.</h2><p className="mut">For a job with files, use the <Link to="/order">order form</Link> — it opens WhatsApp for you.</p></div>
+        {ok ? <div className="ok-card"><p className="label">Received · {ok.ref}</p><h3 className="t-3">Thank you. The studio will reply soon.</h3></div> :
         <form className="fgrid" onSubmit={send} noValidate>
           {([['name', 'Name *', 'text', 'name'], ['phone', 'Phone / WhatsApp *', 'tel', 'tel'], ['email', 'Email', 'email', 'email']] as const).map(([k, l, t, ac]) => <label key={k} className="field"><span>{l}</span><input className="input" type={t} autoComplete={ac} value={(f as any)[k]} onChange={e => setF({ ...f, [k]: e.target.value })} aria-invalid={!!err[k]} />{err[k] && <span className="err">{err[k]}</span>}</label>)}
           <label className="field"><span>Topic</span><select className="select" value={f.topic} onChange={e => setF({ ...f, topic: e.target.value })}><option value="">General question</option>{(boot?.services || []).map(x => <option key={x.slug}>{x.title}</option>)}</select></label>
-          <label className="field wide"><span>Message *</span><textarea className="textarea" value={f.message} onChange={e => setF({ ...f, message: e.target.value })} aria-invalid={!!err.message} />{err.message && <span className="err">{err.message}</span>}</label>
+          <label className="field wide"><span>Message *</span><textarea className="textarea" rows={4} value={f.message} onChange={e => setF({ ...f, message: e.target.value })} aria-invalid={!!err.message} />{err.message && <span className="err">{err.message}</span>}</label>
           <label className="hp" aria-hidden="true">Website<input tabIndex={-1} autoComplete="off" value={f.website} onChange={e => setF({ ...f, website: e.target.value })} /></label><div ref={ts.box} className="wide" />
           <div className="wide">{fe && <p className="err" role="alert">{fe}</p>}<Btn type="submit" disabled={busy}>{busy ? 'Sending…' : 'Send message'} <Arrow /></Btn></div>
-        </form>}</div></div></section></>;
+        </form>}
+      </div>
+    </section></>;
 }

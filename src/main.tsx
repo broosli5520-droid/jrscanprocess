@@ -49,5 +49,5 @@ function Root() {
 }
 const Router = import.meta.env.VITE_STATIC === '1' ? MemoryRouter : BrowserRouter;
 /* theme: saved choice, else the device setting */
-try { const t = localStorage.getItem('jr_theme'); document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); } catch { document.documentElement.dataset.theme = 'dark'; }
+try { const t = localStorage.getItem('jr_theme'); document.documentElement.dataset.theme = t === 'light' ? 'light' : 'dark'; /* dark by default; light only if the visitor chose it */ } catch { document.documentElement.dataset.theme = 'dark'; }
 createRoot(document.getElementById('root')!).render(<StrictMode><Router><Root /></Router></StrictMode>);

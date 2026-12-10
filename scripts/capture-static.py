@@ -35,7 +35,7 @@ for p in out['/api/admin/pages']: grab(f"/api/admin/pages/{p['key']}")
 med = grab('/api/admin/media?q=&folder=')
 for m in med['rows']: grab(f"/api/admin/media/{m['id']}/usage")
 grab('/api/admin/settings'); grab('/api/admin/audit')
-media = {str(m['id']): m['r2_key'] for m in med['rows'] if m['r2_key'].startswith(('demo/', 'https://images.unsplash.com/'))}
+media = {str(m['id']): m['source_url'] for m in med['rows'] if m['source_url'].startswith(('demo/', 'https://'))}
 os.makedirs('dist-static', exist_ok=True)
 json.dump({'data': out, 'media': media}, open('dist-static/snapshot.json', 'w'), separators=(',', ':'))
 print('captured', len(out), 'responses,', len(media), 'media')

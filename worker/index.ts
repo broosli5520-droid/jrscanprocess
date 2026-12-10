@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { Env, User } from './lib/util';
 import { HttpError, bad, rateLimit, audit, J, getSettings } from './lib/util';
-import { hashPassword, verifyPassword, verifySigned } from './lib/crypto';
+import { hashPassword, verifyPassword } from './lib/crypto';
 import { createSession, destroySession, readSession } from './lib/auth';
 import { pub } from './routes/public';
 import { admin } from './routes/admin';
@@ -13,7 +13,7 @@ const app = new Hono<V>();
 /* Security headers on every response */
 app.use('*', async (c, next) => {
   await next();
-  c.res = new Response(c.res.body, c.res); // responses from ASSETS/R2 have immutable headers
+  c.res = new Response(c.res.body, c.res); // responses from ASSETS have immutable headers
   const h = c.res.headers;
   if (/^\/assets\//.test(c.req.path)) h.set('Cache-Control', 'public, max-age=31536000, immutable');
   h.set('X-Content-Type-Options', 'nosniff');
@@ -23,7 +23,7 @@ app.use('*', async (c, next) => {
   if (c.env.COOKIE_SECURE === 'true') h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   if (!h.has('Content-Security-Policy')) h.set('Content-Security-Policy', [
     "default-src 'self'", "script-src 'self' https://challenges.cloudflare.com", "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https://images.unsplash.com", "font-src 'self'", "connect-src 'self' https://challenges.cloudflare.com",
+    "img-src 'self' data: blob: https:", "font-src 'self'", "connect-src 'self' https://challenges.cloudflare.com",
     "frame-src https://challenges.cloudflare.com https://www.google.com https://www.youtube-nocookie.com https://player.vimeo.com",
     "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", "object-src 'none'",
   ].join('; '));
@@ -72,32 +72,20 @@ app.route('/api/public', pub);
 app.route('/api/admin', admin);
 app.all('/api/*', c => c.json({ error: 'Not found' }, 404));
 
-/* ---------------- media (public) and private order files ---------------- */
+/* Public media references: static assets or administrator-provided HTTPS URLs. */
 app.get('/media/:id/:name?', async c => {
-  const m = await c.env.DB.prepare('SELECT r2_key,mime FROM media WHERE id=?').bind(+c.req.param('id')).first<any>();
+  const m = await c.env.DB.prepare('SELECT source_url FROM media WHERE id=?').bind(+c.req.param('id')).first<{source_url:string}>();
   if (!m) return c.text('Not found', 404);
-  // demonstration photos hosted by Unsplash (free licence); replace them from the dashboard with JR's own photos
-  if (m.r2_key.startsWith('https://images.unsplash.com/')) return c.redirect(m.r2_key, 302);
-  if (m.r2_key.startsWith('demo/')) return c.env.ASSETS.fetch(new Request(new URL('/' + m.r2_key, c.req.url)));
-  const o = await c.env.FILES.get(m.r2_key); if (!o) return c.text('Not found', 404);
-  const h = new Headers(); o.writeHttpMetadata(h); h.set('Cache-Control', 'public, max-age=31536000, immutable'); h.set('ETag', o.httpEtag);
-  if (m.mime === 'image/svg+xml') h.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
-  return new Response(o.body, { headers: h });
+  if (m.source_url.startsWith('demo/')) return c.env.ASSETS.fetch(new Request(new URL('/' + m.source_url, c.req.url)));
+  try { const u = new URL(m.source_url); if (u.protocol === 'https:' && !u.username && !u.password) return c.redirect(u.href, 302); } catch { /* invalid legacy reference */ }
+  return c.text('Not found', 404);
 });
-app.get('/files/:id', async c => {
-  const path = `/files/${c.req.param('id')}`;
-  if (!(await verifySigned(c.env.SIGNING_SECRET || 'dev-only-secret', path, c.req.query('exp') || null, c.req.query('sig') || null))) return c.text('This download link has expired. Open the order again in the dashboard.', 403);
-  const s = await readSession(c as any); if (!s) return c.text('Please sign in to the dashboard to download customer files.', 401);
-  const f = await c.env.DB.prepare('SELECT r2_key,filename,mime FROM order_files WHERE id=?').bind(+c.req.param('id')).first<any>();
-  if (!f) return c.text('Not found', 404);
-  const o = await c.env.FILES.get(f.r2_key); if (!o) return c.text('Not found', 404);
-  return new Response(o.body, { headers: { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${f.filename.replace(/"/g, '')}"`, 'Cache-Control': 'private, no-store' } });
-});
+app.get('/files/:id', c => c.text('Artwork is exchanged through WhatsApp.', 410));
 
 /* ---------------- SEO files ---------------- */
-app.get('/robots.txt', c => c.text(`User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /track-order\n\nSitemap: ${c.env.SITE_URL}/sitemap.xml\n`));
+app.get('/robots.txt', c => c.text(`User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /track-order\n\nSitemap: ${c.env.SITE_URL || new URL(c.req.url).origin}/sitemap.xml\n`));
 app.get('/sitemap.xml', async c => {
-  const base = c.env.SITE_URL.replace(/\/$/, ''); const db = c.env.DB;
+  const base = (c.env.SITE_URL || new URL(c.req.url).origin).replace(/\/$/, ''); const db = c.env.DB;
   const urls = ['/', '/about', '/services', '/portfolio', '/process', '/industries', '/gallery', '/resources', '/faq', '/request-quote', '/order', '/contact', '/privacy-policy', '/terms'];
   for (const r of (await db.prepare('SELECT slug FROM services WHERE published=1').all<any>()).results) urls.push(`/services/${r.slug}`);
   for (const r of (await db.prepare(`SELECT slug FROM projects WHERE status='published'`).all<any>()).results) urls.push(`/portfolio/${r.slug}`);
@@ -111,19 +99,19 @@ app.get('*', async c => {
   const url = new URL(c.req.url);
   if (/\.[a-z0-9]{2,5}$/i.test(url.pathname)) return c.env.ASSETS.fetch(c.req.raw);
   const shell = await c.env.ASSETS.fetch(new Request(new URL('/', url))); // asset server maps / to index.html
-  const meta = await seoFor(c.env, url.pathname).catch(() => null);
+  const meta = await seoFor({ ...c.env, SITE_URL: c.env.SITE_URL || url.origin }, url.pathname).catch(() => null);
   const html = (await shell.text()).replace('<!--SEO-->', meta?.head || '').replace('<!--SSR-->', meta?.body || '');
   return c.html(html, (meta?.status || 200) as any, { 'Cache-Control': 'no-cache' });
 });
 
 /* Automation: nightly housekeeping (Cron Trigger, see wrangler.jsonc "triggers").
-   - deletes customer uploads that were never attached to an order (after 24 h)
+   - cleans legacy unattached file records (after 24 h)
    - removes expired sessions and old rate-limit counters
    - auto-closes orders marked Ready for 14 days as Completed */
 export async function housekeeping(env: Env) {
   const db = env.DB;
-  const stale = (await db.prepare("SELECT id, r2_key FROM order_files WHERE order_id IS NULL AND created_at < datetime('now','-1 day') LIMIT 200").all<any>()).results;
-  for (const f of stale) { await env.FILES.delete(f.r2_key); await db.prepare('DELETE FROM order_files WHERE id=?').bind(f.id).run(); }
+  const stale = (await db.prepare("SELECT id FROM order_files WHERE order_id IS NULL AND created_at < datetime('now','-1 day') LIMIT 200").all<any>()).results;
+  for (const f of stale) { await db.prepare('DELETE FROM order_files WHERE id=?').bind(f.id).run(); }
   await db.prepare("DELETE FROM sessions WHERE expires_at < datetime('now')").run();
   await db.prepare('DELETE FROM rate_limits WHERE expires_at < ?').bind(Math.floor(Date.now() / 1000)).run();
   const ready = (await db.prepare("SELECT id FROM orders WHERE status='Ready' AND updated_at < datetime('now','-14 day')").all<any>()).results;

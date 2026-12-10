@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { api, setCsrf, upload, mediaUrl } from '../lib/api';
+import { api, setCsrf, mediaUrl } from '../lib/api';
 import { ENTITIES, ORDER_STATUSES, PAYMENT_STATUSES, SECTION_TYPES, type Field } from '../../shared/entities';
 import { FieldInput, MediaPick } from './fields';
 import './admin.css';
@@ -131,7 +131,7 @@ function OrderDetail({ user }: { user: U }) {
         <h3>History</h3><ul className="act">{o.events.map((e: any, i: number) => <li key={i}><St s={e.status} /><span className="am">{fmt(e.created_at)}</span></li>)}</ul></section>
       <section className="card wide"><h2>Items</h2><div className="tw"><table className="at"><thead><tr><th>Service</th><th>Qty</th><th>Size (mm)</th><th>Material</th><th>Finish</th><th>Specifications</th><th>Notes</th></tr></thead>
         <tbody>{o.items.map((it: any) => <tr key={it.id}><td>{it.service_title}</td><td>{it.quantity}</td><td>{it.width_mm && it.height_mm ? `${it.width_mm} × ${it.height_mm}` : '—'}</td><td>{it.material || '—'}</td><td>{it.finish || '—'}</td><td>{Object.entries(it.specs).map(([k, v]) => <div key={k}><span className="am">{k}:</span> {String(v)}</div>)}</td><td>{it.notes}</td></tr>)}</tbody></table></div></section>
-      <section className="card"><h2>Attachments</h2>{o.files.length ? <ul className="files">{o.files.map((f: any) => <li key={f.id}><a href={f.url}>{f.filename}</a><span className="am">{(f.size / 1048576).toFixed(2)} MB</span></li>)}</ul> : <p className="am">No files attached.</p>}
+      <section className="card"><h2>Attachments</h2>{o.files.length ? <ul className="files">{o.files.map((f: any) => <li key={f.id}><a href={f.url}>{f.filename}</a><span className="am">{(f.size / 1048576).toFixed(2)} MB</span></li>)}</ul> : <p className="am">Artwork is exchanged through WhatsApp using the order reference.</p>}
         <p className="am">Download links expire after 15 minutes and require you to be signed in. Files are never public.</p></section>
       <section className="card"><h2>Internal notes</h2>{!ro && <div className="af-col"><textarea className="ai" rows={3} value={note} onChange={e => setNote(e.target.value)} placeholder="Visible only to the team" /><button className="abtn sec" onClick={async () => { if (!note.trim()) return; await api(`/api/admin/orders/${id}/notes`, { method: 'POST', body: { body: note } }); setNote(''); load(); }}>Add note</button></div>}
         <ul className="act">{o.notes.map((n: any) => <li key={n.id}><b>{n.name}</b><p className="pre">{n.body}</p><span className="am">{fmt(n.created_at)}</span></li>)}</ul></section>
@@ -237,8 +237,9 @@ function Media({ user }: { user: U }) {
   const load = () => api(`/api/admin/media?q=${encodeURIComponent(q)}&folder=${folder}`).then(setD); useEffect(() => { load(); }, [q, folder]); // eslint-disable-line
   useEffect(() => { if (sel) api(`/api/admin/media/${sel.id}/usage`).then(setUsage); }, [sel?.id]); // eslint-disable-line
   const ro = user.role === 'viewer';
-  const up = async (files: FileList | null) => { if (!files) return; setErr(''); for (const f of Array.from(files)) { setBusy(b => b + 1); const fd = new FormData(); fd.append('file', f); fd.append('folder', folder || 'general'); try { await upload('/api/admin/media', fd); } catch (e: any) { setErr(`${f.name}: ${e.message}`); } setBusy(b => b - 1); } load(); };
-  return <Page title="Media library" sub="Images, videos and documents used across the site." actions={!ro && <label className="abtn">{busy ? `Uploading ${busy}…` : 'Upload files'}<input type="file" multiple className="sr" accept="image/*,video/mp4,video/webm,application/pdf" onChange={e => { up(e.target.files); e.target.value = ''; }} /></label>}>
+  const [url, setUrl] = useState('');
+  const add = async () => { setErr(''); setBusy(1); try { await api('/api/admin/media',{method:'POST',body:{url,folder:folder||'general'}}); setUrl(''); load(); } catch(e:any) {setErr(e.message);} finally {setBusy(0);} };
+  return <Page title="Media library" sub="Public HTTPS image links used across the site." actions={!ro && <div className="row"><input className="ai" aria-label="HTTPS image URL" placeholder="https://…" value={url} onChange={e=>setUrl(e.target.value)} /><button className="abtn" disabled={!!busy||!url} onClick={add}>Add image URL</button></div>}>
     <div className="fbar"><input className="ai" placeholder="Search filename or alt text" value={q} onChange={e => setQ(e.target.value)} /><select className="ai" value={folder} onChange={e => setFolder(e.target.value)}><option value="">All folders</option>{d?.folders.map((f: any) => <option key={f.folder} value={f.folder}>{f.folder} ({f.n})</option>)}</select></div>
     {err && <p className="aerr">{err}</p>}
     <div className="mlib">{d?.rows.map((m: any) => <button key={m.id} className={sel?.id === m.id ? 'on' : ''} onClick={() => setSel(m)}>{m.mime.startsWith('image/') ? <img src={mediaUrl(m.id)} alt={m.alt} loading="lazy" /> : <span className="fic">{m.mime.split('/')[1]}</span>}<span className="mn">{m.filename}</span>{m.demo ? <span className="dm">demo</span> : null}{!m.alt && m.mime.startsWith('image/') ? <span className="dm warn">no alt</span> : null}</button>)}</div>
@@ -249,7 +250,7 @@ function Media({ user }: { user: U }) {
         <label className="af"><span>Folder</span><input className="ai" value={sel.folder} onChange={e => setSel({ ...sel, folder: e.target.value })} /><small>Use “gallery” to show an image on the Gallery page.</small></label>
         <p className="am"><b>Used in:</b> {usage.length ? usage.join(', ') : 'not used anywhere'}</p>
         <div className="row"><button className="abtn" onClick={async () => { await api(`/api/admin/media/${sel.id}`, { method: 'PUT', body: { alt: sel.alt, folder: sel.folder } }); show('Saved'); load(); }}>Save</button>
-          <label className="abtn sec">Replace file<input type="file" className="sr" onChange={async e => { const f = e.target.files?.[0]; if (!f) return; const fd = new FormData(); fd.append('file', f); try { await upload(`/api/admin/media/${sel.id}/replace`, fd); show('Replaced'); load(); setSel(null); } catch (x: any) { setErr(x.message); } }} /></label>
+          <button className="abtn sec" onClick={async()=>{const url=window.prompt('New public HTTPS image URL'); if(!url)return; try {await api(`/api/admin/media/${sel.id}/replace`,{method:'POST',body:{url}}); show('Replaced'); load(); setSel(null);} catch(e:any){setErr(e.message);} }}>Replace image URL</button>
           <button className="abtn danger" onClick={async () => { if (!window.confirm(usage.length ? `This file is used in: ${usage.join(', ')}. Delete anyway?` : 'Delete this file?')) return; await api(`/api/admin/media/${sel.id}${usage.length ? '?force=1' : ''}`, { method: 'DELETE' }); setSel(null); load(); }}>Delete</button></div></fieldset></div></div>}
     {t && <div className="atoast">{t}</div>}
   </Page>;
@@ -290,7 +291,7 @@ function Settings({ user }: { user: U }) {
         <p className="am">WhatsApp message for each order status. Use {'{name} {ref} {amount} {quote_note} {date} {business}'}. The “WhatsApp customer” button on an order fills this in for you.</p>
         {Object.entries(s.automation?.templates || {}).map(([k, v]) => <label key={k} className="af"><span>{k}</span><textarea className="ai" rows={2} value={String(v)} onChange={e => set('automation', 'templates', { ...s.automation.templates, [k]: e.target.value })} /></label>)}
       </section>
-      <section className="card"><h2>Forms & security</h2>{T('forms', 'max_upload_mb', 'Maximum upload size shown to customers (MB)', 'The server limit is set with MAX_UPLOAD_MB.', 'number')}{T('forms', 'turnstile_site_key', 'Cloudflare Turnstile site key (optional)', 'Also set the TURNSTILE_SECRET secret. Leave empty to disable.')}</section>
+      <section className="card"><h2>Forms & security</h2>{T('forms', 'turnstile_site_key', 'Cloudflare Turnstile site key (optional)', 'Also set the TURNSTILE_SECRET secret. Leave empty to disable.')}</section>
     </fieldset>{t && <div className="atoast">{t}</div>}
   </Page>;
 }
@@ -322,7 +323,7 @@ function Activity() {
 function Backup() {
   const [err, setErr] = useState(''); const [ok, setOk] = useState('');
   return <Page title="Backup & export"><div className="g2">
-    <section className="card"><h2>Download a backup</h2><p className="am">Content, settings, pages and media records as JSON. Uploaded files themselves live in R2 — see DEPLOYMENT.md for copying the bucket.</p><div className="row"><a className="abtn" href="/api/admin/backup">Download content backup</a><a className="abtn sec" href="/api/admin/backup?orders=1">Include orders</a></div><a className="ab" href="/api/admin/orders.csv">Orders as CSV (Excel)</a></section>
+    <section className="card"><h2>Download a backup</h2><p className="am">Content, settings, pages and media records as JSON. Image URLs are included; external image files are not copied.</p><div className="row"><a className="abtn" href="/api/admin/backup">Download content backup</a><a className="abtn sec" href="/api/admin/backup?orders=1">Include orders</a></div><a className="ab" href="/api/admin/orders.csv">Orders as CSV (Excel)</a></section>
     <section className="card"><h2>Restore</h2><p className="am">Replaces all content and settings with the backup. Orders and users are not changed. A fresh backup is recommended first.</p>
       <label className="abtn danger">Choose backup file…<input type="file" accept="application/json" className="sr" onChange={async e => { const f = e.target.files?.[0]; if (!f) return; setErr(''); setOk(''); if (!window.confirm('Replace all website content with this backup?')) return; try { const r = await api('/api/admin/restore', { method: 'POST', body: JSON.parse(await f.text()) }); setOk(`Restored (${r.statements} records).`); } catch (x: any) { setErr(x.message || 'Restore failed'); } }} /></label>
       {err && <p className="aerr">{err}</p>}{ok && <p className="aok">{ok}</p>}</section></div></Page>;

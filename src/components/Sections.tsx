@@ -40,7 +40,7 @@ function Hero({ d }: { s: Section; d: any }) {
 function Reviews({ d }: { s: Section; d: any }) {
   const { boot } = useStore(); const r = boot?.settings.reviews || {}; const shots: number[] = (r.screenshots || []).filter(Boolean);
   const [lb, setLb] = useState<number | null>(null);
-  const url = r.place_id ? `https://search.google.com/local/writereview?placeid=${encodeURIComponent(r.place_id)}` : (/^https:\/\//.test(r.write_url || '') ? r.write_url : '');
+  const url = r.place_id || /^https:\/\//.test(r.write_url || '') || /^https:\/\//.test(r.read_url || boot?.settings.contact?.map_url || '') ? '/go/review' : ''; // one tap → Google review box
   const all = r.place_id ? `https://search.google.com/local/reviews?placeid=${encodeURIComponent(r.place_id)}` : (/^https:\/\//.test(r.read_url || '') ? r.read_url : '');
   if (!shots.length && !url) return null;
   return <section className="sec wrap rvw">

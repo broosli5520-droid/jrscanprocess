@@ -34,7 +34,7 @@ function ThemeToggle() {
 }
 
 /* one tap straight to Google's "write a review" box */
-export const reviewUrl = (s: any): string | null => { const r = s?.reviews || {}; if (r.place_id) return `https://search.google.com/local/writereview?placeid=${encodeURIComponent(r.place_id)}`; return r.write_url && /^https:\/\//.test(r.write_url) ? r.write_url : null; };
+export const reviewUrl = (s: any): string | null => { const r = s?.reviews || {}; return r.place_id || /^https:\/\//.test(r.write_url || '') || /^https:\/\//.test(r.read_url || s?.contact?.map_url || '') ? '/go/review' : null; };
 
 const Ico = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
 

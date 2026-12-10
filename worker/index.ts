@@ -85,6 +85,28 @@ app.get('/media/:id/:name?', async c => {
   if (m.mime === 'image/svg+xml') h.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
   return new Response(o.body, { headers: h });
 });
+/* One-tap Google review: turns the business's Google Maps link into Google's "write a review" box.
+   Order: Place ID → review link pasted in the dashboard → Maps link (short links are opened to read the business ID). */
+app.get('/go/review', async c => {
+  const st = await getSettings(c.env.DB); const r = st.reviews || {};
+  if (r.place_id) return c.redirect(`https://search.google.com/local/writereview?placeid=${encodeURIComponent(r.place_id)}`, 302);
+  if (/^https:\/\//.test(r.write_url || '')) return c.redirect(r.write_url, 302);
+  const src: string = r.read_url || st.contact?.map_url || '';
+  if (!/^https:\/\//.test(src)) return c.redirect('/', 302);
+  let u = src;
+  try {
+    for (let i = 0; i < 4 && /(maps\.app\.goo\.gl|goo\.gl|g\.co|g\.page)\//.test(u) && !/0x[0-9a-f]+:0x[0-9a-f]+/i.test(u); i++) {
+      const res = await fetch(u, { redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0' } }); const loc = res.headers.get('location'); if (!loc) break; u = new URL(loc, u).toString();
+    }
+  } catch { /* fall back to the Maps link */ }
+  const d = decodeURIComponent(u);
+  const pid = d.match(/(?:place_id|placeid)[=:](ChI[A-Za-z0-9_-]+)/);
+  if (pid) return c.redirect(`https://search.google.com/local/writereview?placeid=${pid[1]}`, 302);
+  const ft = d.match(/(0x[0-9a-f]+:0x[0-9a-f]+)/i);
+  if (ft) return c.redirect(`https://www.google.com/maps/place/data=!4m3!3m2!1s${ft[1]}!12e1`, 302); // !12e1 opens the review box
+  return c.redirect(src, 302);
+});
+
 app.get('/files/:id', async c => {
   const path = `/files/${c.req.param('id')}`;
   if (!(await verifySigned(await signingSecret(c.env), path, c.req.query('exp') || null, c.req.query('sig') || null))) return c.text('This download link has expired. Open the order again in the dashboard.', 403);

@@ -2,7 +2,9 @@
    Every visible English text (built-in labels and dashboard content alike) is looked up in one dictionary:
    the built-in Urdu list (ur.ts) plus anything added in Dashboard → Site settings → Urdu translations.
    Text without a translation simply stays in English. */
-import { UR } from './ur';
+import { UR as SITE } from './ur';
+import { ADMIN_UR } from './ur-admin';
+const UR: Record<string, string> = { ...SITE, ...ADMIN_UR };
 
 export type Lang = 'en' | 'ur';
 const KEY = 'jr_lang';
@@ -20,7 +22,7 @@ export function tr(s: string) { if (lang !== 'ur') return s; const k = norm(s); 
 const ORIG = new WeakMap<Node, string>();              // text node → its English text
 const MINE = new WeakMap<Node, string>();              // text node → the Urdu we wrote (to ignore our own changes)
 const ATTRS = ['placeholder', 'aria-label', 'title'];
-const skip = (el: Element | null) => !el || document.documentElement.classList.contains('is-admin') || !!el.closest('script,style,textarea,.wordmark,[data-no-tr],.adm,.adm-auth');
+const skip = (el: Element | null) => !el || !!el.closest('script,style,textarea,.wordmark,[data-no-tr]');
 
 function doText(n: Text) {
   if (skip(n.parentElement)) return;

@@ -348,3 +348,31 @@ html[lang='ur'] .eyebrow, html[lang='ur'] .label, html[lang='ur'] .ft-h { text-t
 .rvw-i img { display: block; width: 100%; height: auto; }
 .rvw-b { margin-top: 1.5rem; } .g-star { color: #FBBC04; font-size: 1.1em; }
 html[lang='ur'] a[href^="tel:"], html[lang='ur'] a[href^="mailto:"], html[lang='ur'] .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; font-family: 'Instrument Sans Variable', system-ui, sans-serif; }
+
+/* ---------- scroll animations (scroll-driven, GPU only; ignored by older browsers and reduced-motion) ---------- */
+.scroll-bar { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 90; transform-origin: 0 50%; transform: scaleX(0); background: linear-gradient(90deg, var(--accent), var(--sky), #7C5CFF); }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .scroll-bar { animation: sbar linear both; animation-timeline: scroll(root); }
+    @keyframes sbar { to { transform: scaleX(1); } }
+    /* hero: name and photo drift apart as you scroll */
+    .hero-in { animation: heroOut linear both; animation-timeline: view(); animation-range: exit 0% exit 80%; }
+    @keyframes heroOut { to { opacity: .1; transform: translateY(-60px) scale(.96); } }
+    .hero-img { animation: heroImg linear both; animation-timeline: scroll(root); animation-range: 0 100vh; }
+    @keyframes heroImg { to { transform: scale(1.15) translateY(40px); } }
+    /* photos zoom gently while they pass, like video */
+    .media-frame img { animation: imgPan linear both; animation-timeline: view(); }
+    @keyframes imgPan { from { transform: scale(1.18) translateY(-4%); } to { transform: scale(1.02) translateY(4%); } }
+    /* cards rise and tilt in one after another */
+    .cards > *, .steps > *, .pf-ed > *, .pf-mas > *, .rvw-g > * { animation: cardIn linear both; animation-timeline: view(); animation-range: entry 0% cover 30%; }
+    @keyframes cardIn { from { opacity: 0; transform: translateY(70px) rotateX(12deg) scale(.94); } to { opacity: 1; transform: none; } }
+    .cards, .steps { perspective: 1200px; }
+    /* section headings slide in */
+    .sh h2, .phd h1 { animation: headIn linear both; animation-timeline: view(); animation-range: entry 0% cover 25%; }
+    @keyframes headIn { from { opacity: 0; transform: translateX(-40px); letter-spacing: .02em; } to { opacity: 1; transform: none; } }
+    .cta { animation: ctaIn linear both; animation-timeline: view(); animation-range: entry 0% cover 40%; }
+    @keyframes ctaIn { from { transform: scale(.88); opacity: .3; border-radius: 60px; } to { transform: none; opacity: 1; } }
+  }
+}
+.hd-bar { max-width: min(94vw, 1320px); } .nav a { white-space: nowrap; }
+@media (max-width: 1100px) and (min-width: 861px) { .nav a { padding-inline: .6rem; font-size: .9rem; } }

@@ -16,13 +16,13 @@
   --t-2: clamp(1.75rem, 1.25rem + 1.6vw, 2.6rem);
   --t-3: clamp(1.2rem, 1.05rem + .45vw, 1.45rem);
   --t-lead: clamp(1.05rem, .98rem + .3vw, 1.22rem);
-  --gut: clamp(1rem, .5rem + 2vw, 2rem); --max: 1240px; --sec: clamp(3.5rem, 2rem + 5vw, 7rem);
+  --gut: clamp(1rem, .5rem + 2vw, 2rem); --max: min(92vw, 1680px); --sec: clamp(3.5rem, 2rem + 5vw, 7rem);
   --r: 28px; --r-sm: 18px; --ease: cubic-bezier(.22,.7,.12,1);
   color-scheme: dark;
 }
 *, *::before, *::after { box-sizing: border-box; }
 * { min-width: 0; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; font-size: clamp(16px, .55vw + 9px, 19px); } /* text grows a little on big monitors */
 html.lenis, html.lenis body { height: auto; }
 .lenis.lenis-smooth { scroll-behavior: auto !important; }
 body { margin: 0; background: var(--canvas); color: var(--ink); font: 400 1rem/1.6 var(--f); -webkit-font-smoothing: antialiased; overflow-x: clip; }

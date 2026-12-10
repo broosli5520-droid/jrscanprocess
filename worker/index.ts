@@ -1,11 +1,12 @@
 import { Hono } from 'hono';
 import type { Env, User } from './lib/util';
-import { HttpError, bad, rateLimit, audit, J, getSettings } from './lib/util';
+import { HttpError, bad, rateLimit, audit, J, getSettings, signingSecret } from './lib/util';
 import { hashPassword, verifyPassword, verifySigned } from './lib/crypto';
 import { createSession, destroySession, readSession } from './lib/auth';
 import { pub } from './routes/public';
 import { admin } from './routes/admin';
 import { seoFor } from './seo';
+import { blobGet } from './lib/blob';
 
 type V = { Bindings: Env; Variables: { user: User; csrf: string } };
 const app = new Hono<V>();
@@ -79,18 +80,18 @@ app.get('/media/:id/:name?', async c => {
   // demonstration photos hosted by Unsplash (free licence); replace them from the dashboard with JR's own photos
   if (m.r2_key.startsWith('https://images.unsplash.com/')) { const w = Math.min(2400, Math.max(200, Number(c.req.query('w')) || 1400)); return c.redirect(m.r2_key.replace(/([?&])w=\d+/, `$1w=${w}`), 302); }
   if (m.r2_key.startsWith('demo/')) return c.env.ASSETS.fetch(new Request(new URL('/' + m.r2_key, c.req.url)));
-  const o = await c.env.FILES.get(m.r2_key); if (!o) return c.text('Not found', 404);
-  const h = new Headers(); o.writeHttpMetadata(h); h.set('Cache-Control', 'public, max-age=31536000, immutable'); h.set('ETag', o.httpEtag);
+  const o = await blobGet(c.env, m.r2_key); if (!o) return c.text('Not found', 404);
+  const h = new Headers({ 'Content-Type': o.contentType || m.mime || 'application/octet-stream', 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' });
   if (m.mime === 'image/svg+xml') h.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
   return new Response(o.body, { headers: h });
 });
 app.get('/files/:id', async c => {
   const path = `/files/${c.req.param('id')}`;
-  if (!(await verifySigned(c.env.SIGNING_SECRET || 'dev-only-secret', path, c.req.query('exp') || null, c.req.query('sig') || null))) return c.text('This download link has expired. Open the order again in the dashboard.', 403);
+  if (!(await verifySigned(await signingSecret(c.env), path, c.req.query('exp') || null, c.req.query('sig') || null))) return c.text('This download link has expired. Open the order again in the dashboard.', 403);
   const s = await readSession(c as any); if (!s) return c.text('Please sign in to the dashboard to download customer files.', 401);
   const f = await c.env.DB.prepare('SELECT r2_key,filename,mime FROM order_files WHERE id=?').bind(+c.req.param('id')).first<any>();
   if (!f) return c.text('Not found', 404);
-  const o = await c.env.FILES.get(f.r2_key); if (!o) return c.text('Not found', 404);
+  const o = await blobGet(c.env, f.r2_key); if (!o) return c.text('Not found', 404);
   return new Response(o.body, { headers: { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${f.filename.replace(/"/g, '')}"`, 'Cache-Control': 'private, no-store' } });
 });
 

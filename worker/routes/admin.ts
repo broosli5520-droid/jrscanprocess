@@ -1,7 +1,8 @@
 import { housekeepingIfDue } from '../lib/housekeeping';
+import { blobPut, blobDelete } from '../lib/blob';
 import { Hono } from 'hono';
 import type { Env, User } from '../lib/util';
-import { J, bad, audit, coerce, HttpError, getSettings } from '../lib/util';
+import { J, bad, audit, coerce, HttpError, getSettings, signingSecret } from '../lib/util';
 import { requireAuth, allow, writers } from '../lib/auth';
 import { ENTITIES, ORDER_STATUSES, PAYMENT_STATUSES, ROLES, SECTION_TYPES, PAGE_KEYS } from '../../shared/entities';
 import { hashPassword, randomToken, signPath } from '../lib/crypto';
@@ -149,7 +150,7 @@ admin.get('/orders/:id', async c => {
   }
   const items = (await db.prepare('SELECT * FROM order_items WHERE order_id=?').bind(id).all<any>()).results.map(i => ({ ...i, specs: J(i.specs, {}) }));
   const files = await Promise.all((await db.prepare('SELECT id,filename,mime,size,created_at FROM order_files WHERE order_id=?').bind(id).all<any>()).results
-    .map(async f => ({ ...f, url: await signPath(c.env.SIGNING_SECRET || 'dev-only-secret', `/files/${f.id}`, 900) })));
+    .map(async f => ({ ...f, url: await signPath(await signingSecret(c.env), `/files/${f.id}`, 900) })));
   const notes = (await db.prepare('SELECT n.id,n.body,n.created_at,u.name FROM order_notes n LEFT JOIN users u ON u.id=n.user_id WHERE order_id=? ORDER BY n.id DESC').bind(id).all()).results;
   const events = (await db.prepare('SELECT status,created_at FROM order_events WHERE order_id=? ORDER BY id').bind(id).all()).results;
   return c.json({ ...o, items, files, notes, events, statuses: ORDER_STATUSES, payments: PAYMENT_STATUSES });
@@ -178,7 +179,7 @@ admin.post('/orders/:id/notes', async c => {
 });
 admin.delete('/orders/:id', allow('owner'), async c => {
   const id = +c.req.param('id'); const files = (await c.env.DB.prepare('SELECT r2_key FROM order_files WHERE order_id=?').bind(id).all<any>()).results;
-  for (const f of files) await c.env.FILES.delete(f.r2_key);
+  for (const f of files) await blobDelete(c.env, f.r2_key);
   await c.env.DB.prepare('DELETE FROM orders WHERE id=?').bind(id).run(); await audit(c as any, 'delete', 'orders', id); return c.json({ ok: true });
 });
 
@@ -194,7 +195,7 @@ admin.get('/media', async c => {
 async function storeMedia(c: any, file: File, key?: string) {
   const { mime, ext } = await checkUpload(file, Number(c.env.MAX_UPLOAD_MB || 50), MEDIA_EXTS);
   const k = key || `media/${randomToken(9)}-${safeName(file.name)}`;
-  await c.env.FILES.put(k, file.stream(), { httpMetadata: { contentType: mime, cacheControl: 'public, max-age=31536000, immutable' } });
+  await blobPut(c.env, k, file, { contentType: mime, cacheControl: 'public, max-age=31536000, immutable' });
   const dim = ['png', 'jpg', 'jpeg', 'webp'].includes(ext) ? await imageSize(file) : null;
   return { key: k, mime, dim };
 }
@@ -215,7 +216,7 @@ admin.post('/media/:id/replace', async c => {
   const id = +c.req.param('id'); const m = await c.env.DB.prepare('SELECT * FROM media WHERE id=?').bind(id).first<any>(); if (!m) throw new HttpError(404, 'Not found');
   const fd = await c.req.formData(); const file = fd.get('file') as unknown as File;
   const { key, mime, dim } = await storeMedia(c, file);
-  if (!m.r2_key.startsWith('demo/') && !m.r2_key.startsWith('https://')) await c.env.FILES.delete(m.r2_key);
+  if (!m.r2_key.startsWith('demo/') && !m.r2_key.startsWith('https://')) await blobDelete(c.env, m.r2_key);
   await c.env.DB.prepare('UPDATE media SET r2_key=?, filename=?, mime=?, size=?, width=?, height=?, demo=0 WHERE id=?').bind(key, safeName(file.name), mime, file.size, dim?.[0] ?? null, dim?.[1] ?? null, id).run();
   await audit(c as any, 'replace', 'media', id); return c.json({ ok: true });
 });
@@ -233,7 +234,7 @@ admin.get('/media/:id/usage', async c => c.json(await mediaUsage(c.env.DB, +c.re
 admin.delete('/media/:id', async c => {
   const id = +c.req.param('id'); const m = await c.env.DB.prepare('SELECT * FROM media WHERE id=?').bind(id).first<any>(); if (!m) throw new HttpError(404, 'Not found');
   const used = await mediaUsage(c.env.DB, id); if (used.length && c.req.query('force') !== '1') throw new HttpError(409, `This file is used in: ${used.join(', ')}`);
-  if (!m.r2_key.startsWith('demo/') && !m.r2_key.startsWith('https://')) await c.env.FILES.delete(m.r2_key);
+  if (!m.r2_key.startsWith('demo/') && !m.r2_key.startsWith('https://')) await blobDelete(c.env, m.r2_key);
   await c.env.DB.prepare('DELETE FROM media WHERE id=?').bind(id).run(); await audit(c as any, 'delete', 'media', id, m.filename); return c.json({ ok: true });
 });
 

@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { blobPut } from '../lib/blob';
 import type { Env, User } from '../lib/util';
 import { J, bad, rateLimit, turnstile, getSettings, ip, HttpError } from '../lib/util';
 import { randomCode, randomToken, sha256 } from '../lib/crypto';
@@ -83,7 +84,7 @@ pub.post('/upload', async c => {
   const max = Number(c.env.MAX_UPLOAD_MB || 50);
   const { mime } = await checkUpload(file, max, ORDER_EXTS);
   const token = randomToken(18), key = `orders/pending/${randomToken(12)}/${safeName(file.name)}`;
-  await c.env.FILES.put(key, file.stream(), { httpMetadata: { contentType: mime, contentDisposition: 'attachment' } });
+  await blobPut(c.env, key, file, { contentType: mime });
   const r = await c.env.DB.prepare('INSERT INTO order_files (upload_token,r2_key,filename,mime,size) VALUES (?,?,?,?,?) RETURNING id')
     .bind(await sha256(token), key, safeName(file.name), mime, file.size).first<{ id: number }>();
   return c.json({ id: r!.id, token, name: safeName(file.name), size: file.size });

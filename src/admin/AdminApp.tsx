@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, setCsrf, upload, mediaUrl } from '../lib/api';
 import { ENTITIES, ORDER_STATUSES, PAYMENT_STATUSES, SECTION_TYPES, type Field } from '../../shared/entities';
+import { startTranslator, setLang, getLang, subscribe } from '../lib/i18n';
+import { useSyncExternalStore } from 'react';
 import { FieldInput, MediaPick, MediaList } from './fields';
 import './admin.css';
 import logoUrl from '../assets/logo.webp';
@@ -15,8 +17,8 @@ export default function AdminApp() {
   const load = useCallback(() => api('/api/auth/status').then(r => { setCsrf(r.csrf); setSt(r); }), []);
   useEffect(() => { load(); document.title = 'Dashboard — JR Scan Process'; }, [load]);
   useEffect(() => { // the dashboard always uses its own light colours, left-to-right, in English
-    const h = document.documentElement; h.classList.add('is-admin'); const dir = h.dir; h.dir = 'ltr';
-    return () => { h.classList.remove('is-admin'); h.dir = dir; };
+    const h = document.documentElement; h.classList.add('is-admin'); startTranslator();
+    return () => { h.classList.remove('is-admin'); };
   }, []);
   if (!st) return <div className="adm-c"><p>Loading…</p></div>;
   if (st.setupNeeded) return <Setup onDone={load} />;
@@ -42,7 +44,7 @@ function Setup({ onDone }: { onDone: () => void }) {
 }
 
 function Shell({ user, onLogout }: { user: U; onLogout: () => void }) {
-  const [menu, setMenu] = useState(false); const [fresh, setFresh] = useState(0);
+  const [menu, setMenu] = useState(false); const [fresh, setFresh] = useState(0); const lang = useSyncExternalStore(subscribe, getLang);
   /* automation: check for new orders every minute; badge in menu + tab title + browser notification */
   useEffect(() => {
     let last = -1; let alive = true;
@@ -58,7 +60,8 @@ function Shell({ user, onLogout }: { user: U; onLogout: () => void }) {
   return <div className="adm">
     <aside className={`adm-s ${menu ? 'open' : ''}`}><Link to="/admin" className="adm-brand"><img src={logoUrl} alt="" width="34" height="34" /><span>JR Dashboard</span></Link>
       <nav onClick={() => setMenu(false)}>{links.filter(l => !l[2]).map(([h, l]) => <NavLink key={h} to={h} end={h === '/admin'}>{l}{h === '/admin/orders' && fresh > 0 && <span className="nb">{fresh}</span>}</NavLink>)}</nav>
-      {'Notification' in window && Notification.permission === 'default' && <button className="ab nbtn" onClick={() => Notification.requestPermission()}>🔔 Alert me about new orders</button>}
+      {'Notification' in window && Notification.permission === 'default' && <button className="ab nbtn" onClick={() => Notification.requestPermission()}>🔔 New order alerts</button>}
+      <button className="ab nbtn" data-no-tr onClick={() => setLang(lang === 'ur' ? 'en' : 'ur')}>{lang === 'ur' ? 'English' : 'اردو'}</button>
       <div className="adm-me"><b>{user.name}</b><span className="am">{user.email} · {user.role}</span><div className="adm-mb"><Link to="/" target="_blank">View site ↗</Link><button onClick={onLogout}>Sign out</button></div></div></aside>
     <div className="adm-m"><header className="adm-top"><button className="ab" onClick={() => setMenu(!menu)} aria-expanded={menu}>Menu</button><b>JR Scan Process</b></header>
       <Routes>

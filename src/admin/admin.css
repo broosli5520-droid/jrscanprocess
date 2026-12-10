@@ -102,3 +102,6 @@ textarea.ai { resize: vertical; line-height: 1.5; } .ai[disabled] { background: 
 html.is-admin .adm-s .nbtn { background: rgba(255,255,255,.08); color: #F4F5F7; border: 1px solid rgba(255,255,255,.16); border-radius: 8px; padding: .5rem .7rem; text-align: left; cursor: pointer; }
 html.is-admin .adm-s .nbtn:hover { background: rgba(255,255,255,.14); }
 html.is-admin .adm-me b, html.is-admin .adm-me strong { color: #fff; } html.is-admin .adm-me small, html.is-admin .adm-me .am { color: #A3AAB7; }
+html.is-admin .adm-s .nbtn { white-space: normal; width: 100%; line-height: 1.35; font-size: .85rem; }
+html.is-admin[dir='rtl'] .adm-c input, html.is-admin[dir='rtl'] .mono { direction: ltr; }
+html.is-admin[lang='ur'] .adm, html.is-admin[lang='ur'] .adm-auth { font-family: 'Noto Nastaliq Urdu', 'Instrument Sans Variable', sans-serif; line-height: 1.9; }

@@ -13,7 +13,8 @@
     "deploy": "npm run build && wrangler deploy",
     "test": "vitest run",
     "test:e2e": "python3 tests/e2e/run_e2e.py",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p worker/tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p worker/tsconfig.json --noEmit",
+    "deploy:ready": "node scripts/deploy-ready.mjs"
   },
   "dependencies": {
     "@fontsource-variable/instrument-sans": "^5.3.1",

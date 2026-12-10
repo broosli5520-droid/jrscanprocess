@@ -45,3 +45,6 @@ Export D1 with `npx wrangler d1 export jr_db --remote --output=backup.sql`. Admi
 
 ## Existing Pages deployment
 See START-HERE.md for the Pages Functions bridge and migration instructions. Preserve the existing real D1 ID. The Worker remains the backend; Pages uses the same-origin bridge. The Pages project uses build output `dist` and the `functions` directory at repository root.
+
+## Database-first deployment (current release)
+For the existing empty D1 database, use `npm run deploy:ready` as the Worker deploy command after `npm run build`. The script validates the configured ID and applies tracked migrations before deployment, stopping on any error. D1 edit permissions are required. Alternatively use SETUP-WINDOWS.bat with your authenticated account. See START-HERE.md. Never reset an existing database or rerun manually applied schema without checking migration history.

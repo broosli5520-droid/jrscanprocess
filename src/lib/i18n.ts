@@ -20,7 +20,7 @@ export function tr(s: string) { if (lang !== 'ur') return s; const k = norm(s); 
 const ORIG = new WeakMap<Node, string>();              // text node → its English text
 const MINE = new WeakMap<Node, string>();              // text node → the Urdu we wrote (to ignore our own changes)
 const ATTRS = ['placeholder', 'aria-label', 'title'];
-const skip = (el: Element | null) => !el || !!el.closest('script,style,textarea,.wordmark,[data-no-tr],.adm');
+const skip = (el: Element | null) => !el || document.documentElement.classList.contains('is-admin') || !!el.closest('script,style,textarea,.wordmark,[data-no-tr],.adm,.adm-auth');
 
 function doText(n: Text) {
   if (skip(n.parentElement)) return;
